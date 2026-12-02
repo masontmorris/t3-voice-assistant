@@ -138,7 +138,7 @@ from voice.live.transcript import CallTranscript
 from voice.live.t3_tasks import local_summariser, summariser_choices
 from voice.live.t3_tasks import Poller, T3Registry, T3TaskService, T3Tasks, Words, default_journal, \
     default_model, default_origin, default_token_file, live_writer
-from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S
+from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S, Claim
 from voice.t3.verify import Decider as SpeechDecider
 from voice.t3.verify import default_decider as default_speech_decider
 from voice.prototype.segmenter import SEGMENTERS, use_decider_cache
@@ -945,10 +945,12 @@ class Conversation:
         self.playback.stop(now)
 
     def reply_check(self, turn):
-        """The check of this turn's free replies against T3, or None without a thread service or a decider for it."""
+        """The checks of this turn's free replies, or None without a T3 thread service."""
         live = self.live
-        if live.t3 is None or live.claims is None:
+        if live.t3 is None:
             return None
+        claims = live.claims or getattr(live.t3, "decider", None)
+        judge = getattr(claims, "claims", None) or (lambda *_: Claim(error="no action claim judge"))
 
         def playing():
             if not turn.replies or turn.out_rate is None:
@@ -958,7 +960,7 @@ class Conversation:
             return max(0.0, sent_s - remaining), sent_s
 
         return ReplyCheck(
-            facts=live.t3.claim_facts, judge=live.claims.claims, reoffers=live.claims.reoffers,
+            facts=live.t3.claim_facts, judge=judge, reoffers=getattr(claims, "reoffers", None), action_judge=judge,
             correction=lambda thread_id, replying_to: live.t3.correction(thread_id, replying_to),
             playing=playing, muted=lambda: turn.muted,
             owns=lambda: self.playback.turn in (None, turn.n),
@@ -1415,7 +1417,7 @@ async def main_async(args):
                   f"{'on' if t3.model else 'off'}", flush=True)
         # A free reply is checked against T3 by the summary gate's d1-2B, on a connection of its own.
         claims = SpeechDecider(D1Client(gate, timeout_s=CLAIM_TIMEOUT_S)) if gate and t3 is not None else None
-        print(f"reply check {'on' if claims else 'off (no local d1-2B: --local-text off)'}", flush=True)
+        print(f"reply check {'local' if claims else 'T3 decider' if t3 is not None else 'off (no T3)'}", flush=True)
         live = Live(args, url, decider, tools, out, cloud_lock,
                     eou=eou, secret=secret, claims=claims)
         live.news = news

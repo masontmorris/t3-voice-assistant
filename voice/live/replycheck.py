@@ -1,10 +1,9 @@
-"""The check of a free reply against T3, run beside the reply and never in front of it.
+"""The checks of a free reply against T3.
 
 A free reply is the voice model's own words: no draft, no slot check, no relay. When it says something about a coding
 thread (its status, that something was sent, approved, started, stopped or finished), `Decider.claims` asks the local
-d1-2B whether T3's records support it (voice/t3/verify.py). The reply is spoken as it is generated. The check starts when
-its text is complete, which is when `response.done` arrives: text and audio finish together, and the audio plays for
-seconds after (docs/voice/live-reply-check.md).
+d1-2B whether T3's records support it (voice/t3/verify.py). The action check holds audio until a positive verdict on
+the completed text against this turn's typed results. A separate check of thread state runs beside released playback.
 
 An unsupported claim is corrected, never silently dropped. What happens depends on where the caller is:
 
@@ -17,8 +16,8 @@ An unsupported claim is corrected, never silently dropped. What happens depends 
 
 The correction is a typed act worded by the text model and checked like any T3 line (`T3Tasks.correction`).
 
-One reply is checked before it is heard: the free reply on the turn that took a thread-pick question back. Its audio is
-held until `reoffers` says it does not offer those threads as choices again (`run.answer`, `hold`).
+The free reply on a turn that took a thread-pick question back also waits for `reoffers` to say it does not offer
+those threads as choices again (`run.answer`, `hold`).
 """
 
 from __future__ import annotations
@@ -27,6 +26,8 @@ import asyncio
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
+
+from voice.t3.verify import CLAIM_TIMEOUT_S, Claim
 
 
 @dataclass
@@ -56,8 +57,22 @@ class ReplyCheck:
     stop_playback: Callable[[], None]
     owns: Callable[[], bool] = lambda: True
     reoffers: Callable[[str, list[str]], tuple[float | None, float]] | None = None
+    action_judge: Callable[[str, dict, list[dict]], Claim] | None = None
     tasks: list = field(default_factory=list)
     records: list = field(default_factory=list)
+
+    async def allow_actions(self, text: str, action_results: list[dict], timeout=CLAIM_TIMEOUT_S) -> bool:
+        """Require a positive reading before releasing audio. No verdict means no playback."""
+        try:
+            claim = await asyncio.wait_for(asyncio.to_thread(self.action_judge, text, {}, action_results), timeout)
+            allowed = (claim.error is None and (claim.unsupported or 0) < 0.5 and ((claim.nothing or 0) > 0.5
+                       or (bool(action_results) and (claim.supported or 0) > 0.5)))
+            record = {"unsupported": claim.unsupported, "nothing": claim.nothing, "supported": claim.supported,
+                      "ms": claim.ms, "error": claim.error}
+        except Exception as exc:
+            allowed, record = False, {"error": type(exc).__name__}
+        self.records.append({"action": "released before playback" if allowed else "refused before playback", **record})
+        return allowed
 
     def watch(self, text: str) -> None:
         """Start the check of a reply whose text is complete. It runs beside the reply's playback."""

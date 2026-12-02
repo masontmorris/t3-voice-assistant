@@ -229,6 +229,29 @@ class CorrectingService(MockTaskService):
         self.given_back.append(question)
 
 
+class ActionClaimTurn(NoteTurn):
+    async def test_a_free_reply_cannot_announce_an_action_without_current_turn_evidence(self):
+        claim = "The thread is now set to proceed."
+        seen = []
+
+        def judge(text, facts, action_results):
+            seen.append((text, action_results))
+            return Claim(0.95, 0.02)
+
+        check = ReplyCheck(facts=lambda: ("t1", {"thread": "clamp helper"}),
+                           judge=lambda text, facts: Claim(0.95, 0.02),
+                           correction=lambda thread, text: None, playing=lambda: None, muted=lambda: False,
+                           speaking=lambda: False, stop_playback=lambda: None)
+        check.action_judge = judge
+        record = await self.turn([claim], reply_check=check)
+        self.assertEqual(self.spoken, [])
+        self.assertEqual(seen, [(claim, [])])
+        self.assertEqual(record["replies"][0]["delivery"], "refused")
+        self.assertIsNone(record["replies"][0]["first_audio_after_s"])
+        self.assertEqual([e["action"] for e in record["timeline"] if e["kind"] == "claim_check"],
+                         ["refused before playback"])
+
+
 class ReplyCheckTurn(NoteTurn):
     """A free reply that says something T3 does not support is corrected after it, never held in front of it."""
 

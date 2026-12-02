@@ -424,9 +424,25 @@ NO_THREAD_NOTE = ("Nothing has been started, sent, stopped or approved. An offer
                   "something that would happen only after a yes is not a claim.")
 CLAIM_TIMEOUT_S = 2.0
 
+ACTION_CLAIM_CONTEXT = ("A voice assistant is about to say `reply` on a call about coding threads in T3. A claim "
+                        "that T3 started, sent, approved, denied, answered, stopped or finished something, or that "
+                        "a thread is set to proceed, needs a matching action result in `action_results` for that "
+                        "operation and thread. An intention, offer, question, or request for confirmation is not "
+                        "a claim of success. A request to stop does not show that the thread stopped.")
+ACTION_CLAIM_CRITERIA = {
+    "nothing": "The reply makes no claim of a T3 action or successful completion.",
+    "supported": "Every claimed T3 action or completion exactly matches a result in action_results.",
+    "unsupported": "A claimed T3 action or completion lacks a matching action result.",
+}
 
-def claim_request(reply: str, facts: dict) -> dict:
+
+def claim_request(reply: str, facts: dict, action_results: list[dict] | None = None) -> dict:
     """One decisions body: what `reply` says about a thread, and whether `facts` show it."""
+    if action_results is not None:
+        return {"model": "d1.2", "state": {"reply": reply, "action_results": action_results,
+                                           "context": ACTION_CLAIM_CONTEXT},
+                "questions": {"reading": {"type": "choice", "instructions": "Read the reply against action_results.",
+                                          "criteria": ACTION_CLAIM_CRITERIA}}}
     return {"model": "d1.2", "state": {"reply": reply, "facts": facts, "context": CLAIM_CONTEXT},
             "questions": {"reading": {"type": "choice", "instructions": CLAIM_QUESTION, "criteria": CLAIM_CRITERIA}}}
 
@@ -459,6 +475,7 @@ class Claim:
     ms: float = 0.0
     error: str | None = None
     bar: float = CLAIM_UNSUPPORTED_YES
+    supported: float | None = None
 
     @property
     def wrong(self) -> bool:
@@ -537,23 +554,26 @@ class Decider:
         p_yes = noul(record, "answers")
         return p_yes is not None and p_yes >= REUSE_YES
 
-    def claims(self, reply: str, facts: dict) -> Claim:
+    def claims(self, reply: str, facts: dict, action_results: list[dict] | None = None) -> Claim:
         """Whether `reply` claims something about a thread that `facts` do not support. A timeout or any error is
         never a claim: nothing is corrected on a check that did not finish."""
         started = time.perf_counter()
         try:
             with self.lock:
                 self.calls += 1
-                record = self.client.call("decisions", claim_request(reply, facts), label="t3_claim")
+                record = self.client.call("decisions", claim_request(reply, facts, action_results),
+                                          label="t3_action_claim" if action_results is not None else "t3_claim")
         except Exception as exc:
             return Claim(ms=_ms(started), error=f"{type(exc).__name__}: {exc}")
         response = record.get("response") if record.get("status") == 200 else None
         answers = response.get("answers") if isinstance(response, dict) else None
-        scores = _scores((answers or {}).get("reading"), CLAIM_CRITERIA) if isinstance(answers, dict) else None
+        criteria = ACTION_CLAIM_CRITERIA if action_results is not None else CLAIM_CRITERIA
+        scores = _scores((answers or {}).get("reading"), criteria) if isinstance(answers, dict) else None
         if scores is None:
             return Claim(ms=_ms(started), error=f"decider status {record.get('status')}, no reading")
         return Claim(scores.get("unsupported", 0.0), scores.get("nothing", 0.0), _ms(started),
-                     bar=CLAIM_NO_THREAD_YES if facts.get("thread") is None else CLAIM_UNSUPPORTED_YES)
+                     bar=CLAIM_NO_THREAD_YES if facts.get("thread") is None else CLAIM_UNSUPPORTED_YES,
+                     supported=scores.get("supported", 0.0))
 
     def reoffers(self, reply: str, threads: list[str]) -> tuple[float | None, float]:
         """P(`reply` offers the taken-back `threads` as choices again), or None when the check did not finish, and the
