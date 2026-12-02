@@ -195,6 +195,8 @@ DROPPED_PICK = ("the assistant is leaving their question about which thread they
 def act_meaning(a: Act) -> str:
     if a.kind is Kind.UNANSWERED and (outcomes := a.slots.get("outcomes")):
         return "the assistant " + outcome_meaning(outcomes)
+    if a.kind is Kind.NOTHING_PENDING and a.slots.get("approval"):
+        return _fill("{thread} has no permission request pending", a.slots)
     if a.kind is Kind.NO_THREAD:
         if a.slots.get("other"):
             return "no other thread matches what they asked about, besides the one they turned down"

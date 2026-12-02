@@ -146,8 +146,8 @@ MEANINGS: dict[Kind, str] = {
                         "that it is still waiting for them in the app.",
     Kind.RESPONDED: "T3 accepted the answer: say that the request was approved or denied, as `decision` says, for the "
                     "thread. Do not say what the thread does next.",
-    Kind.NOTHING_PENDING: "The thread is not waiting on any request right now, so there was nothing to answer. "
-                          "Name the thread when it is given.",
+    Kind.NOTHING_PENDING: "If `approval` is true, say no permission is pending; the thread may still be waiting "
+                          "on something else. Otherwise say no request is pending. Name the thread when given.",
     Kind.ASK_QUESTION: "The thread is asking them a question and waiting for the answer. Ask it, naming the thread, and "
                        "say every value in `options` exactly as given and in the order given, so they can pick one by name or "
                        "place. Say the question in your own words. When `own_words` is true, say they can also answer in their own words. When `count` "

@@ -116,6 +116,10 @@ _LEAD = r"^\W*(?:(?:ok(?:ay)?|so|and|also|please|hey|actually|now)[,\s]+)*(?:(?:
 _TELL = re.compile(_LEAD + r"(?:tell|remind|ask|let)\s+(?P<ref>.+?)\s+(?:know\s+)?(?P<link>to|that)\s+"
                    r"(?P<message>.+?)[.!?\s]*$", re.IGNORECASE)
 _STOP_VERBS = re.compile(r"\b(?:stop|halt|interrupt|abort|kill|cancel)\b", re.IGNORECASE)
+_STANDALONE_APPROVAL = re.compile(
+    r"\s*(?:(?:uh|um|okay)[,\s]+)*(?:i approve|it['’]s approved|i give (?:it|you) my (?:permission|approval)"
+    r"|permission granted)[.!\s]*", re.IGNORECASE)
+_APPROVAL_REFERENCE = re.compile(r"\bit(?:['’]s)?\b", re.IGNORECASE)
 # Mason takes back a held follow-up by naming it at any time, or with a bare "never mind" right after the hold.
 _DROP_NAMED = re.compile(r"\b(?:don'?t|do not|no need to)\s+(?:pass|send|tell|give)\b|\b(?:cancel|drop|forget|"
                          r"scrap|scratch|never ?mind)\s+(?:about\s+)?(?:the|that|my)\s+(?:message|follow[- ]?up|"
@@ -207,6 +211,7 @@ class Question:
     # A request of the turn that was held behind another's question and is asked now that it is answered: its acts say
     # so, so it is not worded as the one before it.
     another: bool = False
+    approval_only: bool = False
 
 
 # The questions that ask for a yes before something is done.
@@ -957,6 +962,8 @@ class T3Tasks:
         call."""
         if question is not None and question.kind == "answer":
             return self._choice(question.queue[question.step], _plain(text))
+        if question is not None and question.op == STOP and _STANDALONE_APPROVAL.fullmatch(text):
+            return None
         reads = getattr(self.decider, "reads", None)
         said = self.pending_act(question) if question is not None and reads is not None else None
         if said is None:
@@ -1100,13 +1107,14 @@ class T3Tasks:
         update.handed = handed
         return update
 
-    def about(self, key: str, op: str, instruction: str, now: float, another: bool = False) -> L.Update:
+    def about(self, key: str, op: str, instruction: str, now: float, another: bool = False, *,
+              approval_only: bool = False) -> L.Update:
         """List threads, pick a target, and ask the speaker to confirm or choose it. `another` is a request held behind
         an earlier one of the turn, asked after that one's question was answered."""
         reference, message, _ = (tell_parts(instruction) if op == TELL else
                                  (_STOP_VERBS.sub(" ", instruction) if op == STOP else instruction, None, None))
         update = self._refer(Question(key, "thread_confirm", instruction, (), op=op, message=message,
-                                      another=another), reference, now)
+                                      another=another, approval_only=approval_only), reference, now)
         return self._choose(update) if isinstance(update, Choose) else update
 
     def _refer(self, asked: Question, reference: str, now: float, without: str | None = None,
@@ -1125,6 +1133,24 @@ class T3Tasks:
                 return listing
             listed = [t for t in listing.threads if t.thread_id != without
                       and (asked.op not in WAITS or t.activity is T.ThreadActivity.WAITING_ON_YOU)]
+            if asked.approval_only:
+                referred = None
+                if recent and self.spoken_id is not None and _APPROVAL_REFERENCE.search(reference):
+                    target = next((t for t in listing.threads if t.thread_id == self.spoken_id), None)
+                    if target is not None:
+                        referred = target.thread_id
+                        listed = [target]
+                approvals = []
+                for t in listed:
+                    state = self._read_quiet(t.thread_id)
+                    if state is None:
+                        return L.Update(key, (L.row_act(L.ROWS["ask"]),), "failed", "ask")
+                    if state.pending is not None and state.pending.kind is T.PendingKind.APPROVAL:
+                        approvals.append(t)
+                    elif referred == t.thread_id:
+                        return L.Update(key, (act(Say.NOTHING_PENDING, thread=state.title, approval=True),),
+                                        "completed", "ask", t.thread_id, (state.as_of_sequence,))
+                listed = approvals
             if asked.op == ANSWER and len(listed) > 1:
                 # Only a thread waiting on a question can be answered, and an answer names no thread.
                 listed = [t for t in listed if self._asks_question(t.thread_id)]
@@ -1139,14 +1165,22 @@ class T3Tasks:
                                   act(Say.NO_THREAD, recent=len(options) if partial else None),),
                             "completed", "ask", sequences=evidence)
             if not listed:
+                if asked.approval_only and listing.truncated:
+                    return none
                 return L.Update(key, (act(Say.NOTHING_PENDING),), "completed", "ask", sequences=evidence)                     if asked.op in WAITS else none
-            if asked.op in WAITS and len({t.title.casefold() for t in listed}) == 1:
+            if (asked.op in WAITS and len({t.title.casefold() for t in listed}) == 1
+                    and (recent or not asked.approval_only)):
                 # Only one thread waits on them, so there is nothing for the decider to choose between.
                 return self._ask_back(replace(base, candidates=(listed[0].thread_id,)), evidence, now)
             # Several threads wait. The words answer a question, so the decider is told that, and chooses a thread only
             # when they name one; the thread last spoken about is not offered as "it", and with none named it asks which.
             answering = asked.op == ANSWER
-            spoken = self._recent(base.titles) if recent and not answering else None
+            spoken = None
+            if recent and not answering:
+                if asked.approval_only:
+                    spoken = self.spoken_id if self.spoken_id in base.titles else None
+                else:
+                    spoken = self._recent(base.titles)
             last = base.titles.get(spoken)
             call = self.call
             own = self.following.link.thread_id if self.following is not None else None
@@ -1281,6 +1315,9 @@ class T3Tasks:
             return L.Update(question.key, (act(Say.NOTHING_PENDING, thread=state.title),), "completed", "ask", thread,
                             (state.as_of_sequence,))
         if need.kind is not T.PendingKind.APPROVAL:
+            if question.approval_only:
+                return L.Update(question.key, (act(Say.NOTHING_PENDING, thread=state.title, approval=True),),
+                                "completed", "ask", thread, (state.as_of_sequence,))
             return self._read(question.key, thread, question.instruction)
         if question.op == APPROVE and not LS.approvable(need):
             # A request a yes may not answer (a tool's input request, one only the app can take) is the app's: a yes
@@ -1996,6 +2033,26 @@ class T3TaskService(MockTaskService):
     def open_question(self):
         """T3 reads the next words when it asked a question, or while it holds a follow-up Mason may take back."""
         return T3_WAITING if self.t3.live_question() is not None or self.t3.holding() else None
+
+    @staticmethod
+    def is_standalone_approval(instruction):
+        return _STANDALONE_APPROVAL.fullmatch(instruction) is not None
+
+    def answer_standalone_approval(self, instruction, now):
+        """Route a standalone approval only if it cannot be a reply to an open question."""
+        if not self.is_standalone_approval(instruction) or self.t3.live_question() is not None:
+            return []
+        key = f"{self.conversation_id}:approval"
+        update = self.t3.about(key, APPROVE, instruction, now, approval_only=True)
+        return [self._answered(update, instruction, now, APPROVE)]
+
+    def unclaimed_approval(self, instruction, now):
+        key = f"{self.conversation_id}:approval"
+        with self.t3.lock:
+            update = self.t3._down(key, now)
+        if update is None:
+            update = L.Update(key, (act(Say.NOTHING_PENDING),), "completed", "ask")
+        return [self._answered(update, instruction, now, APPROVE)]
 
     def answer(self, waiting, instruction, now):
         if waiting is not T3_WAITING:
