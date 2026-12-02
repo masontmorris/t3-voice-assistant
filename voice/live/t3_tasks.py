@@ -960,6 +960,8 @@ class T3Tasks:
         call."""
         if question is not None and question.kind == "answer":
             return self._choice(question.queue[question.step], _plain(text))
+        if question is not None and question.op == STOP and _STANDALONE_APPROVAL.fullmatch(text):
+            return None
         reads = getattr(self.decider, "reads", None)
         said = self.pending_act(question) if question is not None and reads is not None else None
         if said is None:
@@ -2000,22 +2002,21 @@ class T3TaskService(MockTaskService):
         """T3 reads the next words when it asked a question, or while it holds a follow-up Mason may take back."""
         return T3_WAITING if self.t3.live_question() is not None or self.t3.holding() else None
 
+    @staticmethod
+    def is_standalone_approval(instruction):
+        return _STANDALONE_APPROVAL.fullmatch(instruction) is not None
+
     def answer_standalone_approval(self, instruction, now):
-        """Keep an explicit standalone approval on the typed path, even if no request can be confirmed."""
-        if not _STANDALONE_APPROVAL.fullmatch(instruction):
+        """Route a standalone approval only if it cannot be a reply to an open question."""
+        if not self.is_standalone_approval(instruction) or self.t3.live_question() is not None:
             return []
-        question = self.t3.live_question()
-        if question is not None and (question.op == APPROVE or (
-                question.kind == "answer" and not any(need["kind"] == "approval" for need in self.t3.pending_requests()))):
-            events = self.answer(T3_WAITING, instruction, now)
-            if events:
-                return events
+        with self.t3.lock:
+            self.t3.follow.ensure(now)
+        if (not any(need["kind"] == "approval" for need in self.t3.pending_requests())
+                or self.t3.live_question() is not None):
+            return []
         key = f"{self.conversation_id}:approval"
         update = self.t3.about(key, APPROVE, instruction, now)
-        with self.t3.lock:
-            opened = self.t3.question
-            if question is not None and question.key != key and opened is not None and opened.key == key:
-                self.t3._drop_held(question.key)
         return [self._answered(update, instruction, now, APPROVE)]
 
     def answer(self, waiting, instruction, now):

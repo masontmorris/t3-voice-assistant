@@ -42,7 +42,8 @@ class ApprovalReplay(note.NoteTurn):
         t3.spoke(update)
         record = await self.replay(t3, "I approve.")
         self.assertEqual(seam.ops("interrupt") + seam.ops("respond"), [])
-        self.assert_confirmation(record)
+        self.assertFalse(record["snapshot_after_tools"]["tasks"])
+        self.assertNotIn(self.WRONG, self.spoken)
 
     async def test_a_matching_heard_approval_can_act(self):
         seam = thread.Respond.seam(self).answer("respond", F.responded("t5", "q1", "approve", sequence=141))
@@ -67,16 +68,15 @@ class ApprovalReplay(note.NoteTurn):
                 record = await self.replay(t3, words)
                 self.assertEqual(seam.ops("interrupt") + seam.ops("respond"), [])
                 self.assertNotIn(self.WRONG, self.spoken)
-                self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
-                                 ["nothing_pending"])
+                self.assertFalse(record["snapshot_after_tools"]["tasks"])
 
-    async def test_replacing_a_confirmation_releases_its_queued_follow_ups(self):
+    async def test_an_unanswered_confirmation_releases_its_queued_follow_ups_without_asking_for_approval(self):
         seam = thread.Respond.seam(self)
         t3 = thread.tasks_over(self, seam)
         t3.spoke(t3.about("previous", STOP, "Stop the clamp helper thread.", 0))
         t3.queue("previous:follow-up", TELL, "Tell the clamp helper to add tests.", "previous")
         record = await self.replay(t3, "I approve.")
-        self.assert_confirmation(record)
+        self.assertFalse(record["snapshot_after_tools"]["tasks"])
         self.assertEqual(t3.queued, [])
         self.assertEqual(seam.ops("interrupt") + seam.ops("send") + seam.ops("respond"), [])
 
@@ -99,6 +99,29 @@ class ApprovalReplay(note.NoteTurn):
         record = await self.replay(t3, words, note.SegmentDecider(tool="t3_tell"))
         self.assert_confirmation(record)
         self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
+
+    async def test_open_answer_readback_takes_precedence_with_or_without_a_pending_permission(self):
+        words = "I approve."
+        for permission in (False, True):
+            with self.subTest(permission=permission):
+                fixture = thread.Answer()
+                seam = fixture.seam()
+                if permission:
+                    rows = (*seam.listing.threads, *thread.waiting_listing(("t6", "Format the code")).threads)
+                    seam.listing = replace(seam.listing, threads=rows, total=len(rows))
+                    read = seam.read_thread
+                    seam.read_thread = lambda tid: read(tid) if tid == "t5" else F.state(
+                        tid, title="Format the code", pending=F.need(), activity=T.ThreadActivity.WAITING_ON_YOU)
+                seam.answer("answer_question", F.answered("t5", "q1", (("db", "Postgres"),), sequence=141))
+                t3 = thread.tasks_over(self, seam, decider=F.Reader({words: "yes"}, choosing={"Postgres.": 0}))
+                t3.spoke(t3.about("previous", ANSWER, "Postgres.", 0))
+                self.assertEqual(any(need["kind"] == "approval" for need in t3.pending_requests()), permission)
+                record = await self.replay(t3, words)
+                self.assertEqual(fixture.sent(seam),
+                                 [("t5", "q1", [{"questionId": "db", "kind": "option", "text": "Postgres"}])])
+                self.assertEqual(seam.ops("respond"), [])
+                self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
+                                 ["answered"])
 
     async def test_a_clean_approval_transcript_cannot_pick_an_unrelated_nonwaiting_thread(self):
         words = "Uh, it's approved."
