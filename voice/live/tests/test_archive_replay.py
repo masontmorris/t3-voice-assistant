@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from voice.live.t3_tasks import APPROVE, STOP, T3Registry, T3TaskService
+from voice.live.t3_tasks import ANSWER, APPROVE, STOP, T3Registry, T3TaskService
 from voice.live.tests import test_t3_tasks as thread
 from voice.prototype import run as prototype
 from voice.prototype.tests import test_note_mode as note
@@ -52,6 +52,18 @@ class ApprovalReplay(note.NoteTurn):
         self.assertEqual([c[2:] for c in seam.ops("respond")], [("t5", "q1", "approve")])
         self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
                          ["responded"])
+
+    async def test_permission_granted_can_be_an_option_in_an_open_thread_question(self):
+        words = "Permission granted."
+        fixture = thread.Answer()
+        seam = fixture.seam((F.question("outcome", "What label should I use?", ("Permission granted", "No access")),))
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({}, choosing={"Which label?": "unclear", words: 0}))
+        t3.spoke(t3.about("previous", ANSWER, "Which label?", 0))
+        record = await self.replay(t3, words)
+        acts = [a for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())]
+        self.assertEqual([a["kind"] for a in acts], ["confirm_answer"])
+        self.assertEqual(acts[0]["slots"]["answers"], ["Permission granted"])
+        self.assertEqual(seam.ops("answer_question") + seam.ops("respond"), [])
 
     async def test_permission_is_not_a_follow_up_message(self):
         words = "I give it my permission."

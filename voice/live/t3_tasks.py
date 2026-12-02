@@ -2009,6 +2009,8 @@ class T3TaskService(MockTaskService):
             events = self.answer(T3_WAITING, instruction, now)
             if events:
                 return events
+        elif question is not None and not any(need["kind"] == "approval" for need in self.t3.pending_requests()):
+            return []
         update = self.t3.about(f"{self.conversation_id}:approval", APPROVE, instruction, now)
         return [self._answered(update, instruction, now, APPROVE)]
 
