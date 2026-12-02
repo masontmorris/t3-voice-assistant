@@ -2102,8 +2102,7 @@ class T3TaskService(MockTaskService):
     def action_results(self) -> list[dict]:
         with self.t3.lock:
             return [said.to_json() for key, update in self.spoken.items() if key not in self.superseded
-                    for said in update.acts if not said.slots.get("recap")
-                    and (confirmed_outcome(said) is not None or said.kind == Say.DONE)]
+                    for said in update.acts if not said.slots.get("recap") and confirmed_outcome(said) is not None]
 
     def recent_thread(self):
         return self.t3.spoken_about()

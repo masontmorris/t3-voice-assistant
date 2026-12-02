@@ -3313,6 +3313,9 @@ class NewsBeforeTheCall(unittest.TestCase):
             t3.spoke(answer)
             answer = t3.answer("Yes.", 2)
         self.assertEqual((said(answer), answer.sequences), ([("done", "Add a clamp helper", "completed")], (200, 210)))
+        service = T3TaskService(SimpleNamespace(), "conv_turn_001", 0.0, None, holds_side_effects=False, t3=t3)
+        service._answered(answer, "How is the clamp helper thread?", 2, ASK)
+        self.assertEqual(service.action_results(), [], "a historical status is not a new completion")
         t3.spoke(answer)
         self.assertEqual(t3.follow.journal.earlier_lines, [], "said once, then spent")
 
