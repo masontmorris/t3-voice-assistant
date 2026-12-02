@@ -112,6 +112,21 @@ class ApprovalReplay(note.NoteTurn):
         self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
         self.assertNotIn(self.WRONG, self.spoken)
 
+    async def test_standalone_approval_finds_a_permission_beyond_the_pending_request_preview(self):
+        words = "I approve."
+        seam = thread.Respond.seam(self, ("t1", "First question"), ("t2", "Second question"), ("t3", "Third question"),
+                                   ("t5", "Add a clamp helper"))
+        question = thread.Answer().need(thread.Answer.ASKS)
+        read = seam.read_thread
+        seam.read_thread = lambda tid: read(tid) if tid == "t5" else F.state(
+            tid, pending=question, activity=T.ThreadActivity.WAITING_ON_YOU)
+        t3 = thread.tasks_over(self, seam)
+        t3.follow.ensure(0)
+        self.assertEqual([request["kind"] for request in t3.pending_requests()], ["question"] * 3)
+        record = await self.replay(t3, words, note.SegmentDecider(tool="t3_tell"))
+        self.assert_confirmation(record)
+        self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
+
     async def test_open_answer_readback_takes_precedence_with_or_without_a_pending_permission(self):
         words = "I approve."
         for permission in (False, True):

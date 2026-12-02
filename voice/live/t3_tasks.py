@@ -1105,17 +1105,18 @@ class T3Tasks:
         update.handed = handed
         return update
 
-    def about(self, key: str, op: str, instruction: str, now: float, another: bool = False) -> L.Update:
+    def about(self, key: str, op: str, instruction: str, now: float, another: bool = False, *,
+              approval_only: bool = False) -> L.Update:
         """List threads, pick a target, and ask the speaker to confirm or choose it. `another` is a request held behind
         an earlier one of the turn, asked after that one's question was answered."""
         reference, message, _ = (tell_parts(instruction) if op == TELL else
                                  (_STOP_VERBS.sub(" ", instruction) if op == STOP else instruction, None, None))
         update = self._refer(Question(key, "thread_confirm", instruction, (), op=op, message=message,
-                                      another=another), reference, now)
+                                      another=another), reference, now, approval_only=approval_only)
         return self._choose(update) if isinstance(update, Choose) else update
 
     def _refer(self, asked: Question, reference: str, now: float, without: str | None = None,
-               recent: bool = True) -> L.Update:
+               recent: bool = True, *, approval_only: bool = False) -> L.Update:
         """The thread `reference` means, for the request `asked` carries, by the decider's choice among the listed
         threads. One it is sure of answers a question at once, one it leans to is confirmed back, and words that fit
         several are asked about, by the titles they fit. `without` is a thread the person just said no to, and
@@ -1130,6 +1131,15 @@ class T3Tasks:
                 return listing
             listed = [t for t in listing.threads if t.thread_id != without
                       and (asked.op not in WAITS or t.activity is T.ThreadActivity.WAITING_ON_YOU)]
+            if approval_only:
+                approvals = []
+                for t in listed:
+                    state = self._read_quiet(t.thread_id)
+                    if state is None:
+                        return L.Update(key, (L.row_act(L.ROWS["ask"]),), "failed", "ask")
+                    if state.pending is not None and state.pending.kind is T.PendingKind.APPROVAL:
+                        approvals.append(t)
+                listed = approvals
             if asked.op == ANSWER and len(listed) > 1:
                 # Only a thread waiting on a question can be answered, and an answer names no thread.
                 listed = [t for t in listed if self._asks_question(t.thread_id)]
@@ -1144,6 +1154,8 @@ class T3Tasks:
                                   act(Say.NO_THREAD, recent=len(options) if partial else None),),
                             "completed", "ask", sequences=evidence)
             if not listed:
+                if approval_only and listing.truncated:
+                    return none
                 return L.Update(key, (act(Say.NOTHING_PENDING),), "completed", "ask", sequences=evidence)                     if asked.op in WAITS else none
             if asked.op in WAITS and len({t.title.casefold() for t in listed}) == 1:
                 # Only one thread waits on them, so there is nothing for the decider to choose between.
@@ -2010,13 +2022,8 @@ class T3TaskService(MockTaskService):
         """Route a standalone approval only if it cannot be a reply to an open question."""
         if not self.is_standalone_approval(instruction) or self.t3.live_question() is not None:
             return []
-        with self.t3.lock:
-            self.t3.follow.ensure(now)
-        if (not any(need["kind"] == "approval" for need in self.t3.pending_requests())
-                or self.t3.live_question() is not None):
-            return []
         key = f"{self.conversation_id}:approval"
-        update = self.t3.about(key, APPROVE, instruction, now)
+        update = self.t3.about(key, APPROVE, instruction, now, approval_only=True)
         return [self._answered(update, instruction, now, APPROVE)]
 
     def unclaimed_approval(self, instruction, now):
