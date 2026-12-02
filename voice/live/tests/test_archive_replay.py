@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from voice.live.t3_tasks import ANSWER, APPROVE, STOP, TELL, T3Registry, T3TaskService
+from voice.live.t3_tasks import ANSWER, APPROVE, ASK, STOP, TELL, T3Registry, T3TaskService
 from voice.live.tests import test_t3_tasks as thread
 from voice.prototype import run as prototype
 from voice.prototype.tests import test_note_mode as note
@@ -126,6 +126,22 @@ class ApprovalReplay(note.NoteTurn):
         record = await self.replay(t3, words, note.SegmentDecider(tool="t3_tell"))
         self.assert_confirmation(record)
         self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
+
+    async def test_approval_of_it_does_not_switch_from_the_referenced_thread_to_another(self):
+        words = "It's approved."
+        seam = thread.Respond.seam(self, ("t5", "Add a clamp helper"), ("t6", "Name the database"))
+        other = thread.Answer().state(thread.Answer.ASKS, thread="t6", title="Name the database")
+        read = seam.read_thread
+        seam.read_thread = lambda tid: other if tid == "t6" else read(tid)
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({}, picking={"Name the database.": {"t6": 0.99}}))
+        t3.spoke(t3.about("previous", ASK, "Name the database.", 0))
+        self.assertIsNone(t3.live_question())
+        self.assertEqual(t3.spoken_id, "t6")
+        record = await self.replay(t3, words)
+        acts = [a for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())]
+        self.assertEqual([(a["kind"], a["slots"].get("thread")) for a in acts],
+                         [("nothing_pending", "Name the database")])
+        self.assertEqual(seam.ops("respond"), [])
 
     async def test_open_answer_readback_takes_precedence_with_or_without_a_pending_permission(self):
         words = "I approve."

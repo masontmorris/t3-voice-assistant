@@ -119,6 +119,7 @@ _STOP_VERBS = re.compile(r"\b(?:stop|halt|interrupt|abort|kill|cancel)\b", re.IG
 _STANDALONE_APPROVAL = re.compile(
     r"\s*(?:(?:uh|um|okay)[,\s]+)*(?:i approve|it['’]s approved|i give (?:it|you) my (?:permission|approval)"
     r"|permission granted)[.!\s]*", re.IGNORECASE)
+_APPROVAL_REFERENCE = re.compile(r"\bit(?:['’]s)?\b", re.IGNORECASE)
 # Mason takes back a held follow-up by naming it at any time, or with a bare "never mind" right after the hold.
 _DROP_NAMED = re.compile(r"\b(?:don'?t|do not|no need to)\s+(?:pass|send|tell|give)\b|\b(?:cancel|drop|forget|"
                          r"scrap|scratch|never ?mind)\s+(?:about\s+)?(?:the|that|my)\s+(?:message|follow[- ]?up|"
@@ -1132,6 +1133,15 @@ class T3Tasks:
             listed = [t for t in listing.threads if t.thread_id != without
                       and (asked.op not in WAITS or t.activity is T.ThreadActivity.WAITING_ON_YOU)]
             if approval_only:
+                referred = None
+                if _APPROVAL_REFERENCE.search(reference):
+                    titles = {t.thread_id: t.title for t in listing.threads}
+                    referred = next((tid for tid in (self.spoken_id, self._recent(titles),
+                                                     self.following.link.thread_id if self.following else None)
+                                     if tid in titles), None)
+                    if referred is not None:
+                        target = next(t for t in listing.threads if t.thread_id == referred)
+                        listed = [target]
                 approvals = []
                 for t in listed:
                     state = self._read_quiet(t.thread_id)
@@ -1139,6 +1149,9 @@ class T3Tasks:
                         return L.Update(key, (L.row_act(L.ROWS["ask"]),), "failed", "ask")
                     if state.pending is not None and state.pending.kind is T.PendingKind.APPROVAL:
                         approvals.append(t)
+                    elif referred == t.thread_id:
+                        return L.Update(key, (act(Say.NOTHING_PENDING, thread=state.title, approval=True),),
+                                        "completed", "ask", t.thread_id, (state.as_of_sequence,))
                 listed = approvals
             if asked.op == ANSWER and len(listed) > 1:
                 # Only a thread waiting on a question can be answered, and an answer names no thread.

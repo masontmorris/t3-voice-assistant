@@ -189,7 +189,7 @@ RULES: dict[Kind, Rule] = {
     Kind.CONFIRM_RESPOND: Rule(("thread", "decision", "need", "pending", "summary", "tool", "asked"), ("thread", "tool"), True,
                                ("answered",), plain=True),
     Kind.RESPONDED: Rule(("thread", "decision", "need", "recap"), ("thread",), forbids=("finished",)),
-    Kind.NOTHING_PENDING: Rule(("thread",), (), forbids=("answered",)),
+    Kind.NOTHING_PENDING: Rule(("thread", "approval"), (), forbids=("answered",)),
     # `prompt` is the request's stored text, which `Speech.fill` swaps for a gated `request` as it does for a status.
     # `again`: the person was told this on this call already, so the line only says it still waits for them there.
     Kind.NEEDS_THE_APP: Rule(("thread", "decision", "need", "prompt", "request", "again"), ("thread",),
