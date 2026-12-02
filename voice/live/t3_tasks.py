@@ -1135,13 +1135,10 @@ class T3Tasks:
                       and (asked.op not in WAITS or t.activity is T.ThreadActivity.WAITING_ON_YOU)]
             if asked.approval_only:
                 referred = None
-                if recent and _APPROVAL_REFERENCE.search(reference):
-                    titles = {t.thread_id: t.title for t in listing.threads}
-                    referred = next((tid for tid in (self.spoken_id, self._recent(titles),
-                                                     self.following.link.thread_id if self.following else None)
-                                     if tid in titles), None)
-                    if referred is not None:
-                        target = next(t for t in listing.threads if t.thread_id == referred)
+                if recent and self.spoken_id is not None and _APPROVAL_REFERENCE.search(reference):
+                    target = next((t for t in listing.threads if t.thread_id == self.spoken_id), None)
+                    if target is not None:
+                        referred = target.thread_id
                         listed = [target]
                 approvals = []
                 for t in listed:
@@ -1178,7 +1175,12 @@ class T3Tasks:
             # Several threads wait. The words answer a question, so the decider is told that, and chooses a thread only
             # when they name one; the thread last spoken about is not offered as "it", and with none named it asks which.
             answering = asked.op == ANSWER
-            spoken = self._recent(base.titles) if recent and not answering else None
+            spoken = None
+            if recent and not answering:
+                if asked.approval_only:
+                    spoken = self.spoken_id if self.spoken_id in base.titles else None
+                else:
+                    spoken = self._recent(base.titles)
             last = base.titles.get(spoken)
             call = self.call
             own = self.following.link.thread_id if self.following is not None else None

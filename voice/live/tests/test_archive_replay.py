@@ -144,6 +144,21 @@ class ApprovalReplay(note.NoteTurn):
                          [("nothing_pending", "Name the database")])
         self.assertEqual(seam.ops("respond"), [])
 
+    async def test_first_approval_of_a_new_call_ignores_the_previous_calls_thread(self):
+        seam = thread.Respond.seam(self, ("t5", "Add a clamp helper"), ("t6", "Name the database"))
+        other = thread.Answer().state(thread.Answer.ASKS, thread="t6", title="Name the database")
+        read = seam.read_thread
+        seam.read_thread = lambda tid: other if tid == "t6" else read(tid)
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({}, picking={"Name the database.": {"t6": 0.99}}))
+        t3.begin_call()
+        t3.spoke(t3.about("previous", ASK, "Name the database.", 0))
+        t3.begin_call()
+        self.assertEqual(t3.recent, "t6")
+        self.assertIsNone(t3.spoken_id)
+        record = await self.replay(t3, "It's approved.")
+        self.assert_confirmation(record)
+        self.assertEqual(seam.ops("respond"), [])
+
     async def test_approval_thread_selection_retry_does_not_offer_a_nonapproval_question(self):
         words = "I approve."
         retry = "Name the database."
