@@ -2005,12 +2005,11 @@ class T3TaskService(MockTaskService):
         if not _STANDALONE_APPROVAL.fullmatch(instruction):
             return []
         question = self.t3.live_question()
-        if question is not None and question.op == APPROVE:
+        if question is not None and (question.op == APPROVE or (
+                question.kind == "answer" and not any(need["kind"] == "approval" for need in self.t3.pending_requests()))):
             events = self.answer(T3_WAITING, instruction, now)
             if events:
                 return events
-        elif question is not None and not any(need["kind"] == "approval" for need in self.t3.pending_requests()):
-            return []
         key = f"{self.conversation_id}:approval"
         update = self.t3.about(key, APPROVE, instruction, now)
         with self.t3.lock:

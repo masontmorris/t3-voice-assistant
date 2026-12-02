@@ -53,6 +53,23 @@ class ApprovalReplay(note.NoteTurn):
         self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
                          ["responded"])
 
+    async def test_approval_without_a_pending_permission_never_confirms_a_stop_or_claims_success(self):
+        words = "I approve."
+        for readings in ({words: "yes"}, {}):
+            with self.subTest(readings=readings):
+                self.spoken.clear()
+                seam = thread.Respond.seam(self, pending=None)
+                seam.read = replace(seam.read, activity=T.ThreadActivity.WORKING)
+                row, = seam.listing.threads
+                seam.listing = replace(seam.listing, threads=(replace(row, activity=T.ThreadActivity.WORKING),))
+                t3 = thread.tasks_over(self, seam, decider=F.Reader(readings))
+                t3.spoke(t3.about("previous", STOP, "Stop the clamp helper thread.", 0))
+                record = await self.replay(t3, words)
+                self.assertEqual(seam.ops("interrupt") + seam.ops("respond"), [])
+                self.assertNotIn(self.WRONG, self.spoken)
+                self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
+                                 ["nothing_pending"])
+
     async def test_replacing_a_confirmation_releases_its_queued_follow_ups(self):
         seam = thread.Respond.seam(self)
         t3 = thread.tasks_over(self, seam)
