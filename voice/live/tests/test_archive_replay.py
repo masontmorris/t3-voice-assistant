@@ -12,6 +12,7 @@ from voice.prototype.tests import test_note_mode as note
 from voice.prototype.tests.test_run_shared_session import CLOCK, FakeSession, Source, heard_by
 from voice.t3 import fakes as F
 from voice.t3 import types as T
+from voice.t3.verify import ELSEWHERE, UNCLEAR
 from voice.tools.tests.replay import replay_registry
 
 
@@ -142,6 +143,24 @@ class ApprovalReplay(note.NoteTurn):
         self.assertEqual([(a["kind"], a["slots"].get("thread")) for a in acts],
                          [("nothing_pending", "Name the database")])
         self.assertEqual(seam.ops("respond"), [])
+
+    async def test_approval_thread_selection_retry_does_not_offer_a_nonapproval_question(self):
+        words = "I approve."
+        retry = "Name the database."
+        seam = thread.Respond.seam(self, ("t5", "Add a clamp helper"), ("t6", "Format code"),
+                                   ("t7", "Name the database"))
+        other = thread.Answer().state(thread.Answer.ASKS, thread="t7", title="Name the database")
+        read = seam.read_thread
+        seam.read_thread = lambda tid: other if tid == "t7" else replace(read(tid), thread_id=tid)
+        t3 = thread.tasks_over(self, seam, decider=F.Reader(
+            {retry: ("other", ELSEWHERE)}, picking={words: UNCLEAR}))
+        update = t3.about("previous", APPROVE, words, 0, approval_only=True)
+        self.assertEqual([a.kind.value for a in update.acts], ["ask_which"])
+        t3.spoke(update)
+        record = await self.replay(t3, retry)
+        self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
+                         ["no_thread"])
+        self.assertEqual(seam.ops("answer_question") + seam.ops("respond"), [])
 
     async def test_open_answer_readback_takes_precedence_with_or_without_a_pending_permission(self):
         words = "I approve."

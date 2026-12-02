@@ -211,6 +211,7 @@ class Question:
     # A request of the turn that was held behind another's question and is asked now that it is answered: its acts say
     # so, so it is not worded as the one before it.
     another: bool = False
+    approval_only: bool = False
 
 
 # The questions that ask for a yes before something is done.
@@ -1113,11 +1114,11 @@ class T3Tasks:
         reference, message, _ = (tell_parts(instruction) if op == TELL else
                                  (_STOP_VERBS.sub(" ", instruction) if op == STOP else instruction, None, None))
         update = self._refer(Question(key, "thread_confirm", instruction, (), op=op, message=message,
-                                      another=another), reference, now, approval_only=approval_only)
+                                      another=another, approval_only=approval_only), reference, now)
         return self._choose(update) if isinstance(update, Choose) else update
 
     def _refer(self, asked: Question, reference: str, now: float, without: str | None = None,
-               recent: bool = True, *, approval_only: bool = False) -> L.Update:
+               recent: bool = True) -> L.Update:
         """The thread `reference` means, for the request `asked` carries, by the decider's choice among the listed
         threads. One it is sure of answers a question at once, one it leans to is confirmed back, and words that fit
         several are asked about, by the titles they fit. `without` is a thread the person just said no to, and
@@ -1132,9 +1133,9 @@ class T3Tasks:
                 return listing
             listed = [t for t in listing.threads if t.thread_id != without
                       and (asked.op not in WAITS or t.activity is T.ThreadActivity.WAITING_ON_YOU)]
-            if approval_only:
+            if asked.approval_only:
                 referred = None
-                if _APPROVAL_REFERENCE.search(reference):
+                if recent and _APPROVAL_REFERENCE.search(reference):
                     titles = {t.thread_id: t.title for t in listing.threads}
                     referred = next((tid for tid in (self.spoken_id, self._recent(titles),
                                                      self.following.link.thread_id if self.following else None)
@@ -1167,10 +1168,11 @@ class T3Tasks:
                                   act(Say.NO_THREAD, recent=len(options) if partial else None),),
                             "completed", "ask", sequences=evidence)
             if not listed:
-                if approval_only and listing.truncated:
+                if asked.approval_only and listing.truncated:
                     return none
                 return L.Update(key, (act(Say.NOTHING_PENDING),), "completed", "ask", sequences=evidence)                     if asked.op in WAITS else none
-            if asked.op in WAITS and len({t.title.casefold() for t in listed}) == 1:
+            if (asked.op in WAITS and len({t.title.casefold() for t in listed}) == 1
+                    and (recent or not asked.approval_only)):
                 # Only one thread waits on them, so there is nothing for the decider to choose between.
                 return self._ask_back(replace(base, candidates=(listed[0].thread_id,)), evidence, now)
             # Several threads wait. The words answer a question, so the decider is told that, and chooses a thread only
@@ -1311,6 +1313,9 @@ class T3Tasks:
             return L.Update(question.key, (act(Say.NOTHING_PENDING, thread=state.title),), "completed", "ask", thread,
                             (state.as_of_sequence,))
         if need.kind is not T.PendingKind.APPROVAL:
+            if question.approval_only:
+                return L.Update(question.key, (act(Say.NOTHING_PENDING, thread=state.title, approval=True),),
+                                "completed", "ask", thread, (state.as_of_sequence,))
             return self._read(question.key, thread, question.instruction)
         if question.op == APPROVE and not LS.approvable(need):
             # A request a yes may not answer (a tool's input request, one only the app can take) is the app's: a yes
