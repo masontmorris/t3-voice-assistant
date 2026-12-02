@@ -2011,7 +2011,12 @@ class T3TaskService(MockTaskService):
                 return events
         elif question is not None and not any(need["kind"] == "approval" for need in self.t3.pending_requests()):
             return []
-        update = self.t3.about(f"{self.conversation_id}:approval", APPROVE, instruction, now)
+        key = f"{self.conversation_id}:approval"
+        update = self.t3.about(key, APPROVE, instruction, now)
+        with self.t3.lock:
+            opened = self.t3.question
+            if question is not None and question.key != key and opened is not None and opened.key == key:
+                self.t3._drop_held(question.key)
         return [self._answered(update, instruction, now, APPROVE)]
 
     def answer(self, waiting, instruction, now):

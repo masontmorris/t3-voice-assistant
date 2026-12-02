@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from voice.live.t3_tasks import ANSWER, APPROVE, STOP, T3Registry, T3TaskService
+from voice.live.t3_tasks import ANSWER, APPROVE, STOP, TELL, T3Registry, T3TaskService
 from voice.live.tests import test_t3_tasks as thread
 from voice.prototype import run as prototype
 from voice.prototype.tests import test_note_mode as note
@@ -52,6 +52,16 @@ class ApprovalReplay(note.NoteTurn):
         self.assertEqual([c[2:] for c in seam.ops("respond")], [("t5", "q1", "approve")])
         self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
                          ["responded"])
+
+    async def test_replacing_a_confirmation_releases_its_queued_follow_ups(self):
+        seam = thread.Respond.seam(self)
+        t3 = thread.tasks_over(self, seam)
+        t3.spoke(t3.about("previous", STOP, "Stop the clamp helper thread.", 0))
+        t3.queue("previous:follow-up", TELL, "Tell the clamp helper to add tests.", "previous")
+        record = await self.replay(t3, "I approve.")
+        self.assert_confirmation(record)
+        self.assertEqual(t3.queued, [])
+        self.assertEqual(seam.ops("interrupt") + seam.ops("send") + seam.ops("respond"), [])
 
     async def test_permission_granted_can_be_an_option_in_an_open_thread_question(self):
         words = "Permission granted."
