@@ -729,6 +729,16 @@ class RenderTest(unittest.TestCase):
         rendered = speech.render((act(Kind.NOTHING_PENDING, thread="Add a clamp helper"),))
         self.assertEqual((rendered.text, rendered.line.worded_by), (line, "lfm3"))
 
+    def test_request_title_does_not_block_fixed_no_pending_wording(self):
+        speech = Speech(None, Reads(), F.Agree())
+        for slots, expected in (({}, "There is no pending request to answer."),
+                                ({"approval": True}, "There is no pending permission request.")):
+            with self.subTest(slots=slots):
+                acts = (act(Kind.NOTHING_PENDING, **slots),)
+                self.assertEqual(speech.render(acts, known_names={"Request"}).text, expected)
+                invented = speech.accept(acts, "Earlier draft problems has no pending request.", "lfm3")
+                self.assertIsNone(invented.line)
+
     def test_a_line_that_fails_the_check_is_not_returned(self):
         acts = (act(Kind.CONFIRM_STOP, thread="Add a clamp helper"),)
         good = Speech(Lane(Text("Should I stop Add a clamp helper?")), Reads(), F.Agree()).render(acts)

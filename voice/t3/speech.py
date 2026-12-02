@@ -534,6 +534,13 @@ def _clean(text: str) -> str:
     return text
 
 
+def _fixed_line(acts: tuple[Act, ...]) -> str | None:
+    if len(acts) == 1 and acts[0].kind is Kind.NOTHING_PENDING and "thread" not in acts[0].slots:
+        return ("There is no pending permission request." if acts[0].slots.get("approval")
+                else "There is no pending request to answer.")
+    return None
+
+
 @dataclass(frozen=True)
 class Launch:
     """A thread this voice started on a person's request, in any call: what they said and the project it started in.
@@ -956,9 +963,7 @@ class Speech:
                 read.add(words)
             return self.accept(acts, text, worded_by, raw, known_names=known_names, again=again)
 
-        if len(acts) == 1 and acts[0].kind is Kind.NOTHING_PENDING and "thread" not in acts[0].slots:
-            line = ("There is no pending permission request." if acts[0].slots.get("approval")
-                    else "There is no pending request to answer.")
+        if line := _fixed_line(acts):
             return replace(checked(line, "fixed"), read=tuple(read))
 
         routes = [(lane, build, by) for lane, build, by in
@@ -996,8 +1001,12 @@ class Speech:
         that both pass, since overturning a refusal takes more evidence than making it."""
         acts = tuple(acts)
         raw = text if raw is None else raw
-        found = check(text, acts) + field_names(text, acts, VOCABULARY) + check_names(text, acts,
-                                                                                 EXAMPLE_NAMES | known_names)
+        found = check(text, acts) + field_names(text, acts, VOCABULARY)
+        if fixed := _fixed_line(acts):
+            if text != fixed:
+                found.append("not the fixed no-pending wording")
+        else:
+            found += check_names(text, acts, EXAMPLE_NAMES | known_names)
         if found:
             return Rendered(None, found, raw)
         if self.decider is None:
