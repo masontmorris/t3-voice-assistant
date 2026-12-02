@@ -414,7 +414,7 @@ class IdleTurn(MicTurn):
 class Conversation:
     """One connected client: its endpointer, its turns, and an outbox that keeps control and audio frames in order.
 
-    The client connection is the call, so the conversation owns the call's one voice session and its transcript.
+    The client connection is the call, so the conversation owns its voice session and transcript.
     `voice_turn` is the turn that currently has that session: the turn before it has finished, so its events and the
     new turn's cannot interleave."""
 
@@ -931,12 +931,13 @@ class Conversation:
         return bytes(reply.pcm), None if reply.first_sent is None else reply.first_sent - self.started
 
     async def open_voice(self):
-        """The call's one voice session, opened by its first turn. The persona is read here and kept for the call."""
+        """Open a voice session with the persona chosen at the start of the call."""
         live = self.live
-        noted = live.args.snapshot == "note"
-        self.persona, self.prompt_source = load_persona(live.prompt_file, NOTE_PERSONA if noted else PERSONA)
-        if not noted:
-            self.persona += CALL_RULES
+        if self.persona is None:
+            noted = live.args.snapshot == "note"
+            self.persona, self.prompt_source = load_persona(live.prompt_file, NOTE_PERSONA if noted else PERSONA)
+            if not noted:
+                self.persona += CALL_RULES
         voice = await Session.open(live.url, "voice", self.voice_clock, on_event=self.on_voice_event)
         try:
             created = await voice.wait_for("session.created")
@@ -952,6 +953,14 @@ class Conversation:
             await voice.close()
             raise
         self.voice = voice
+        self.session_turns = 0
+
+    async def ensure_voice(self):
+        if self.voice is not None and self.voice.closed:
+            voice, self.voice = self.voice, None
+            await voice.close()
+        if self.voice is None:
+            await self.open_voice()
 
     async def run_turn(self, turn, prior):
         live = self.live
@@ -960,8 +969,7 @@ class Conversation:
         try:
             if prior is not None:
                 await asyncio.gather(prior, return_exceptions=True)
-            if self.voice is None:
-                await self.open_voice()
+            await self.ensure_voice()
             self.voice_turn, self.session_turns = turn, self.session_turns + 1
             turn.out_rate, self.started = self.out_rate, time.perf_counter()
             barge = turn.barge_in
@@ -1032,8 +1040,7 @@ class Conversation:
 
         try:
             if not turn.muted:
-                if self.voice is None:
-                    await self.open_voice()
+                await self.ensure_voice()
                 self.voice_turn, self.session_turns = turn, self.session_turns + 1
                 turn.out_rate, self.started = self.out_rate, time.perf_counter()
                 log("task_updates", updates=entries)
