@@ -2019,6 +2019,14 @@ class T3TaskService(MockTaskService):
         update = self.t3.about(key, APPROVE, instruction, now)
         return [self._answered(update, instruction, now, APPROVE)]
 
+    def unclaimed_approval(self, instruction, now):
+        key = f"{self.conversation_id}:approval"
+        with self.t3.lock:
+            update = self.t3._down(key, now)
+        if update is None:
+            update = L.Update(key, (act(Say.NOTHING_PENDING),), "completed", "ask")
+        return [self._answered(update, instruction, now, APPROVE)]
+
     def answer(self, waiting, instruction, now):
         if waiting is not T3_WAITING:
             return super().answer(waiting, instruction, now)

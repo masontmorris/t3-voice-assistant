@@ -1012,7 +1012,10 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
         approval = getattr(service, "answer_standalone_approval", None)
         approval_events = approval(update.text, clock()) if standalone_approval and approval is not None else []
         answered = approval_events or (service.answer(waiting, update.text, clock()) if waiting is not None else [])
-        if answered:
+        if not answered and standalone_approval and waiting is None:
+            unclaimed = getattr(service, "unclaimed_approval", None)
+            answered = unclaimed(update.text, clock()) if unclaimed is not None else []
+        if answered or standalone_approval:
             point = segmenter.close(update, settle=False)
             point["answered"] = answered
         else:
@@ -1173,7 +1176,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 for event in service.correct(intent.replacement, prior_tasks, clock()):
                     log("service", **event)
                 log("correction", replacement=intent.replacement, outcome=service.correction)
-            elif (not final_decider and not closed.get("answered")
+            elif (not final_decider and not closed.get("answered") and not closed.get("standalone_approval")
                   and (intent is None or intent.intent != Intent.CHITCHAT)):
                 for_tools = (service.snapshot("utt_1", adapter.text(), unreviewed, notes=True) if eou == "gated"
                              else snapshot)

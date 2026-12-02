@@ -100,6 +100,18 @@ class ApprovalReplay(note.NoteTurn):
         self.assert_confirmation(record)
         self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
 
+    async def test_standalone_approval_with_nothing_pending_does_not_fall_through_to_tell(self):
+        words = "I approve."
+        seam = thread.Respond.seam(self, pending=None)
+        row, = seam.listing.threads
+        seam.listing = replace(seam.listing, threads=(replace(row, activity=T.ThreadActivity.WORKING),))
+        t3 = thread.tasks_over(self, seam)
+        record = await self.replay(t3, words, note.SegmentDecider(tool="t3_tell"))
+        self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
+                         ["nothing_pending"])
+        self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
+        self.assertNotIn(self.WRONG, self.spoken)
+
     async def test_open_answer_readback_takes_precedence_with_or_without_a_pending_permission(self):
         words = "I approve."
         for permission in (False, True):
