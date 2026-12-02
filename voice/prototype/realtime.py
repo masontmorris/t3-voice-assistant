@@ -105,6 +105,10 @@ class Session:
     async def open(cls, url, name, clock, on_event=None):
         return cls(await websockets.connect(url, max_size=None), name, clock, on_event)
 
+    @property
+    def closed(self):
+        return self.ws.state is websockets.State.CLOSED
+
     async def _read(self):
         try:
             async for raw in self.ws:
@@ -133,7 +137,7 @@ class Session:
                     hit = next((e for e in self.events[after:] if e.get("type") in types), None)
                     if hit is not None:
                         return hit
-                    if self.ws.state is websockets.State.CLOSED:
+                    if self.closed:
                         raise ConnectionError(f"{self.name} closed while waiting for {types}")
                     await self._changed.wait()
         return await asyncio.wait_for(find(), timeout)

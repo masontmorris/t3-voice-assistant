@@ -188,6 +188,7 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
         session_patch = mock.patch.object(server.Session, "open", FakeVoice.open)
         session_patch.start()
         self.addCleanup(session_patch.stop)
+        self.restore_session_open = session_patch.stop
         self.heard("And one more thing.")
         self.ws_server = await serve(self.live.handler, "127.0.0.1", 0, process_request=server.authorize(SECRET))
         self.url = f"ws://127.0.0.1:{self.ws_server.sockets[0].getsockname()[1]}"
@@ -278,6 +279,51 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second["live"]["call"], {"turn": 2, "session_turn": 2})
         self.assertNotEqual(first["live"]["call"], second["live"]["call"])
         await ws.close()
+
+    async def test_the_next_turn_recovers_when_the_voice_socket_closes(self):
+        self.restore_session_open()
+        connections = []
+        responses = []
+
+        async def realtime(ws):
+            connections.append(ws)
+            await ws.send(json.dumps({"type": "session.created",
+                                      "session": {"audio": {"output": {"format": {"rate": OUT_RATE}}}}}))
+            async for message in ws:
+                self.assertEqual(json.loads(message)["type"], "response.create")
+                responses.append(ws)
+                if len(responses) == 2:
+                    await ws.close()
+                else:
+                    await ws.send(json.dumps({"type": "response.done"}))
+
+        async def run_turn(source, *args, voice, speak, **kwargs):
+            await source.stream(FakeSession(), FakeSession())
+            mark = len(voice.events)
+            await voice.send(type="response.create")
+            await voice.wait_for("response.done", after=mark)
+            if source.n == 3:
+                speak("A reply", bytes(960), True)
+            return {"final_transcript": source.name}
+
+        async with serve(realtime, "127.0.0.1", 0) as upstream:
+            self.live.url = f"ws://127.0.0.1:{upstream.sockets[0].getsockname()[1]}"
+            with mock.patch.object(server, "run_clip", run_turn):
+                async with await self.connect() as ws:
+                    for seed in (1, 2, 3):
+                        log = []
+                        await self.send(ws, noise(500) + tone(600) + noise(900, seed=seed))
+                        done = await self.until(ws, "turn_done", log)
+                        self.assertEqual(done["turn"], seed)
+                        if seed == 2:
+                            self.assertIn("closed while waiting", done["error"])
+                        else:
+                            self.assertIsNone(done["error"])
+                    self.assertIn("audio", log)
+        self.assertEqual(len(connections), 2)
+        self.assertEqual(responses, [connections[0], connections[0], connections[1]])
+        third = json.loads((Path(self.tmp.name) / "turn_003.json").read_text())
+        self.assertEqual(third["live"]["call"], {"turn": 3, "session_turn": 1})
 
     async def test_the_snapshot_mode_and_the_last_snapshot_reach_the_turn(self):
         self.live.args.snapshot = "before-audio"
