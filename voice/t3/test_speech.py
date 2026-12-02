@@ -713,6 +713,22 @@ class Remembers:
 
 
 class RenderTest(unittest.TestCase):
+    def test_no_pending_request_without_a_thread_has_fixed_wording_even_without_a_text_model(self):
+        speech = Speech(None, Reads(), F.Agree())
+        for slots, line in (({}, "There is no pending request to answer."),
+                            ({"approval": True}, "There is no pending permission request.")):
+            with self.subTest(slots=slots):
+                acts = (act(Kind.NOTHING_PENDING, **slots),)
+                rendered = speech.render(acts)
+                self.assertEqual((rendered.text, rendered.line.acts), (line, acts))
+                self.assertIsNone(Speech(None, Reads()).render(acts).line)
+
+    def test_no_pending_request_for_a_named_thread_still_uses_the_writer(self):
+        line = "Add a clamp helper isn't waiting on any request."
+        speech = Speech(None, Reads(), F.Agree(), Lane(Writes(line)))
+        rendered = speech.render((act(Kind.NOTHING_PENDING, thread="Add a clamp helper"),))
+        self.assertEqual((rendered.text, rendered.line.worded_by), (line, "lfm3"))
+
     def test_a_line_that_fails_the_check_is_not_returned(self):
         acts = (act(Kind.CONFIRM_STOP, thread="Add a clamp helper"),)
         good = Speech(Lane(Text("Should I stop Add a clamp helper?")), Reads(), F.Agree()).render(acts)
