@@ -234,6 +234,7 @@ WORDLESS_MAX_VOICED_MS = 250
 ASR_FINAL_TIMEOUT_S = 30
 UNHEARD_NOTE = (NOTE_OPEN + "you could not get them an answer just now. Tell them so in a few words, and that they "
                 "can ask again. Say nothing about any thread or task.]")
+UNVERIFIED_LINE = "Sorry, I can't verify that."
 TRANSITION_NOTE = (NOTE_OPEN + "your last reply about their coding thread was wrong. Take it back now: say you need "
                    "to double check it. Say nothing else about the thread, and ask them nothing.]")
 # A line this short is not logged as a repeat: "I understand." twice is conversation, not a stale reply.
@@ -1371,12 +1372,22 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 entry, words, delivered = fallback
                 await say_t3([entry], "t3", audio_end, words=words, delivered=lambda _, state: delivered(state),
                              render_context=False)
-            if not any(r["speech_s"] for r in replies) and not is_muted() and not closed.get("standalone_approval"):
+            if (not any(r["speech_s"] or (action_hold is not None and r.get("delivery") == "refused") for r in replies)
+                    and not is_muted() and not closed.get("standalone_approval")):
                 # Otherwise the voice can say in its own words that it has no answer.
                 _, held, held_pcm = await speak_note(voice, out_rate, clock(), UNHEARD_NOTE, [], log,
                                                      speak=speak, hold=action_hold)
                 replies.append({"kind": "no_answer", **held})
                 log("reply", reply="no_answer", text=held["text"])
+        if (action_hold is not None and not is_muted() and not interrupted
+                and not any(r["speech_s"] for r in replies) and any(r.get("delivery") == "refused" for r in replies)):
+            async def hold_unverified(text):
+                return not is_muted() and recites(text, UNVERIFIED_LINE)
+
+            _, held, _ = await speak_note(voice, out_rate, clock(), relay_note(UNVERIFIED_LINE), [], log,
+                                          speak=speak, hold=hold_unverified)
+            replies.append({"kind": "no_answer", **held})
+            log("reply", reply="no_answer", text=held["text"], delivery=held.get("delivery"))
         if action_check is not None:
             for record in reply_check.take_records():
                 log("claim_check", **record)

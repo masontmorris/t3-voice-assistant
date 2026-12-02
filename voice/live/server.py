@@ -132,6 +132,7 @@ from voice.prototype.realtime import VOICE_HOME, Server, Session, write_pcm16
 from voice.prototype.run import (FORMAT_LINES, NOTE_PERSONA, PERSONA, by_ear, create_item, floor_free,
                                  heard_prefix, interrupted_note, plain_text, run_clip, say_acts, update_session)
 from voice.live.ledger import ConversationLedger
+from voice.t3.acts import recites
 from voice.t3.speech import speakable
 from voice.live.replycheck import ReplyCheck
 from voice.live.transcript import CallTranscript
@@ -950,7 +951,16 @@ class Conversation:
         if live.t3 is None:
             return None
         claims = live.claims or getattr(live.t3, "decider", None)
-        judge = getattr(claims, "claims", None) or (lambda *_: Claim(error="no action claim judge"))
+        judge = getattr(claims, "claims", None)
+
+        def action_judge(text, results):
+            if judge is not None:
+                return judge(text, {}, results, action_scope=ACTION_CLAIM_SCOPE)
+            if any(recites(text, line) for line in ("Hi", "Hello", "Hey", "Good morning", "Good afternoon",
+                                                    "Good evening", "Hi, how can I help?", "Hello, how can I help?",
+                                                    "How can I help?", "You're welcome", "Thanks", "Goodbye")):
+                return Claim(nothing=1.0)
+            return Claim(error="no action claim judge")
 
         def playing():
             if not turn.replies or turn.out_rate is None:
@@ -960,8 +970,8 @@ class Conversation:
             return max(0.0, sent_s - remaining), sent_s
 
         return ReplyCheck(
-            facts=live.t3.claim_facts, judge=judge, reoffers=getattr(claims, "reoffers", None),
-            action_judge=lambda text, results: judge(text, {}, results, action_scope=ACTION_CLAIM_SCOPE),
+            facts=live.t3.claim_facts, judge=judge or (lambda *_: Claim(error="no thread claim judge")),
+            reoffers=getattr(claims, "reoffers", None), action_judge=action_judge,
             correction=lambda thread_id, replying_to: live.t3.correction(thread_id, replying_to),
             playing=playing, muted=lambda: turn.muted,
             owns=lambda: self.playback.turn in (None, turn.n),

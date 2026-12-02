@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from voice.live.facts import ungrounded
 from voice.live.replycheck import ReplyCheck
+from voice.live.server import Conversation
 from voice.prototype import run as prototype
 from voice.prototype.tasks import MockTaskService
 from voice.prototype.tests import isolate_decider_cache
@@ -230,6 +231,21 @@ class CorrectingService(MockTaskService):
 
 
 class ActionClaimTurn(NoteTurn):
+    async def test_without_a_t3_action_judge_a_greeting_is_spoken(self):
+        check = self.no_judge()
+        await self.turn(["Hi! How can I help?"], reply_check=check)
+        self.assertEqual(self.spoken, ["Hi! How can I help?"])
+
+    async def test_without_a_t3_action_judge_an_approval_claim_gets_a_safe_reply(self):
+        check = self.no_judge()
+        await self.turn(["It's approved.", "Sorry, I can't verify that."], reply_check=check)
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+
+    def no_judge(self):
+        t3 = SimpleNamespace(decider=None, claim_facts=lambda: None, correction=lambda *_: None)
+        call = SimpleNamespace(live=SimpleNamespace(t3=t3, claims=None))
+        return Conversation.reply_check(call, SimpleNamespace(muted=False))
+
     async def test_a_free_reply_cannot_announce_an_action_without_current_turn_evidence(self):
         claim = "The thread is now set to proceed."
         seen = []
@@ -243,8 +259,8 @@ class ActionClaimTurn(NoteTurn):
                            correction=lambda thread, text: None, playing=lambda: None, muted=lambda: False,
                            speaking=lambda: False, stop_playback=lambda: None)
         check.action_judge = judge
-        record = await self.turn([claim], reply_check=check)
-        self.assertEqual(self.spoken, [])
+        record = await self.turn([claim, "Sorry, I can't verify that."], reply_check=check)
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
         self.assertEqual(seen, [(claim, [])])
         self.assertEqual(record["replies"][0]["delivery"], "refused")
         self.assertIsNone(record["replies"][0]["first_audio_after_s"])
