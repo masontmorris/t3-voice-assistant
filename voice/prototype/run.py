@@ -71,7 +71,6 @@ from voice.live.recall import recall_note
 from voice.local_decider.client import decider as make_decider, default_decider
 from voice.local_decider.gpu import gpu_used_mib
 from voice.local_decider.reuse import ReusingClient
-from voice.t3.acts import Kind as ActKind
 from voice.t3.acts import recites
 from voice.t3.speech import Rendered, speakable
 from voice.t3.verify import REOFFER_YES
@@ -1075,10 +1074,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
         action_check = reply_check.allow_actions if getattr(reply_check, "action_judge", None) else None
 
         async def hold_actions(text):
-            results = [act for entry in (answered or {}).get("tasks", ()) for act in entry.get("acts", ())
-                       if not act["slots"].get("recap") and act["kind"] in (
-                           ActKind.LAUNCHED, ActKind.SENT_FOLLOWUP, ActKind.STOPPING, ActKind.RESPONDED,
-                           ActKind.ANSWERED, ActKind.DONE)]
+            evidence = getattr(service, "action_results", None)
+            results = evidence() if evidence is not None else []
             return not is_muted() and await action_check(text, results) and not is_muted()
 
         action_hold = hold_actions if action_check is not None else None
@@ -1129,7 +1126,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
 
                 async def transition():
                     """The holding line: the voice, in its own words, takes back what it said and says it is checking.
-                    It is a free reply, so it is not itself checked against T3."""
+                    It is held for the action-claim check, not the thread-state check."""
                     if is_muted():
                         return
                     _, held, held_pcm = await speak_note(voice, out_rate, flagged, TRANSITION_NOTE, [], log,
@@ -1322,7 +1319,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             log("injection", items=injection)
             reply, reply_pcm = await answer(voice, out_rate, audio_end,
                                             [adapter.text(), *prior_utterances, read_before, item], log,
-                                            speak=speak, previous=prior_replies, **extra)
+                                            speak=speak, previous=prior_replies, hold=action_hold, **extra)
             replies.append({"kind": "snapshot", **reply})
             log("reply", reply="snapshot", text=reply["text"])
             if reply_pcm:
@@ -1358,7 +1355,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 injection_update = await create_item(voice, user_text(UPDATE_PREFIX, updates))
                 update_reply, update_pcm = await answer(voice, out_rate, boundary,
                                                         [adapter.text(), *prior_utterances, updates], log,
-                                                        speak=speak, previous=said, **extra)
+                                                        speak=speak, previous=said, hold=action_hold, **extra)
             replies.append({"kind": "update", "injection": injection_update, **update_reply})
             log("reply", reply="update", text=update_reply["text"])
             if update_pcm:

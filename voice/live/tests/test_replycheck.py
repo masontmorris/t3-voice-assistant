@@ -54,7 +54,7 @@ class ActionClaims(unittest.IsolatedAsyncioTestCase):
                 (Claim(error="no reading"), result, False)):
             with self.subTest(verdict=verdict, results=results):
                 check = Rig().check()
-                check.action_judge = lambda text, facts, action_results: verdict
+                check.action_judge = lambda text, action_results: verdict
                 self.assertEqual(await check.allow_actions(REPLY, results), allowed)
 
 

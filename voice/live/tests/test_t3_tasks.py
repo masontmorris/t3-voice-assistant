@@ -2615,6 +2615,11 @@ class Respond(unittest.TestCase):
                 service.sync(0)
             else:
                 service.answer(service.open_question(), reply, n)
+            if n == 1:
+                self.assertEqual(service.action_results(), [])
+            elif n == 2:
+                result, = service.action_results()
+                self.assertEqual((result["kind"], result["slots"]["decision"]), ("responded", "approve"))
             lines = [e for e in service.snapshot("utt_1", reply or "...")["tasks"] if e.get("acts")]
             for entry in lines:
                 service.record_delivery(entry, "sent")

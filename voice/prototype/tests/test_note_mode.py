@@ -234,7 +234,7 @@ class ActionClaimTurn(NoteTurn):
         claim = "The thread is now set to proceed."
         seen = []
 
-        def judge(text, facts, action_results):
+        def judge(text, action_results):
             seen.append((text, action_results))
             return Claim(0.95, 0.02)
 

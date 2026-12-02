@@ -57,14 +57,14 @@ class ReplyCheck:
     stop_playback: Callable[[], None]
     owns: Callable[[], bool] = lambda: True
     reoffers: Callable[[str, list[str]], tuple[float | None, float]] | None = None
-    action_judge: Callable[[str, dict, list[dict]], Claim] | None = None
+    action_judge: Callable[[str, list[dict]], Claim] | None = None
     tasks: list = field(default_factory=list)
     records: list = field(default_factory=list)
 
     async def allow_actions(self, text: str, action_results: list[dict], timeout=CLAIM_TIMEOUT_S) -> bool:
         """Require a positive reading before releasing audio. No verdict means no playback."""
         try:
-            claim = await asyncio.wait_for(asyncio.to_thread(self.action_judge, text, {}, action_results), timeout)
+            claim = await asyncio.wait_for(asyncio.to_thread(self.action_judge, text, action_results), timeout)
             allowed = (claim.error is None and (claim.unsupported or 0) < 0.5 and ((claim.nothing or 0) > 0.5
                        or (bool(action_results) and (claim.supported or 0) > 0.5)))
             record = {"unsupported": claim.unsupported, "nothing": claim.nothing, "supported": claim.supported,

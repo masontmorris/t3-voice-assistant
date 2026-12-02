@@ -70,13 +70,13 @@ restarts was wrong: turn 10 answered the first line of the seed, and turns 17 an
 when the call's first turn starts and a changed prompt file applies from the next call. How many turns fit in the
 slot is in docs/voice/live-call3-fix.md.
 
-A reply is heard while it is generated: each piece of audio goes to the client the moment the model makes it. After
+A reply outside T3 is heard while it is generated. After
 the reply, `voice/live/facts.py` reads the days, dates, times, numbers and places in it and asks whether the person
 said them in this call or a lookup gave them, and the turn's record keeps what that check would have refused. It is
 a log and nothing else: it never holds, cuts, mutes or regenerates a reply (docs/voice/live-fact-check.md).
 
-With --t3 on and the local d1-2B running, a free reply that says something about a thread is also checked against T3,
-beside the reply and never in front of it (`voice/live/replycheck.py`). One that T3 does not support is corrected:
+With --t3 on, a free reply is held until its action claims pass against the turn's typed results
+(`voice/live/replycheck.py`). Thread-state claims are also checked during playback. One that T3 does not support is corrected:
 the rest of its audio is stopped through the barge-in path and a typed correction is spoken in its place, or, once it
 has finished playing, spoken as a follow-up, or, while the caller is talking, held for a quiet moment
 (docs/voice/live-reply-check.md).
@@ -136,7 +136,7 @@ from voice.t3.speech import speakable
 from voice.live.replycheck import ReplyCheck
 from voice.live.transcript import CallTranscript
 from voice.live.t3_tasks import local_summariser, summariser_choices
-from voice.live.t3_tasks import Poller, T3Registry, T3TaskService, T3Tasks, Words, default_journal, \
+from voice.live.t3_tasks import ACTION_CLAIM_SCOPE, Poller, T3Registry, T3TaskService, T3Tasks, Words, default_journal, \
     default_model, default_origin, default_token_file, live_writer
 from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S, Claim
 from voice.t3.verify import Decider as SpeechDecider
@@ -960,7 +960,8 @@ class Conversation:
             return max(0.0, sent_s - remaining), sent_s
 
         return ReplyCheck(
-            facts=live.t3.claim_facts, judge=judge, reoffers=getattr(claims, "reoffers", None), action_judge=judge,
+            facts=live.t3.claim_facts, judge=judge, reoffers=getattr(claims, "reoffers", None),
+            action_judge=lambda text, results: judge(text, {}, results, action_scope=ACTION_CLAIM_SCOPE),
             correction=lambda thread_id, replying_to: live.t3.correction(thread_id, replying_to),
             playing=playing, muted=lambda: turn.muted,
             owns=lambda: self.playback.turn in (None, turn.n),

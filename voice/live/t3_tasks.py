@@ -1783,6 +1783,9 @@ class Words:
 
 OUTCOMES = {Say.LAUNCHED: Outcome.STARTED, Say.SENT_FOLLOWUP: Outcome.SENT,
             Say.STOPPING: Outcome.STOP_REQUESTED, Say.ANSWERED: Outcome.ANSWERED}
+ACTION_CLAIM_SCOPE = ("T3 thread actions: started a thread, sent a follow-up, approved or denied a request, "
+                      "answered a question, requested a stop, stopped or finished a thread, or set it to proceed. "
+                      "A stop request is not evidence that the thread stopped. Ignore unrelated tools.")
 
 
 def acts_on(choice, side_effect: bool, threshold: float) -> bool:
@@ -2095,6 +2098,12 @@ class T3TaskService(MockTaskService):
                 entry["acts"] = [a.to_json() for a in update.acts]
                 entry["evidence"] = update.evidence()
         return snapshot
+
+    def action_results(self) -> list[dict]:
+        with self.t3.lock:
+            return [said.to_json() for key, update in self.spoken.items() if key not in self.superseded
+                    for said in update.acts if not said.slots.get("recap")
+                    and (confirmed_outcome(said) is not None or said.kind == Say.DONE)]
 
     def recent_thread(self):
         return self.t3.spoken_about()
