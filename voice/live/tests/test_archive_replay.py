@@ -1,0 +1,95 @@
+"""CPU replays from the November calls, with synthetic thread state and scripted model outputs."""
+
+from dataclasses import replace
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
+
+from voice.live.t3_tasks import APPROVE, STOP, T3Registry, T3TaskService
+from voice.live.tests import test_t3_tasks as thread
+from voice.prototype import run as prototype
+from voice.prototype.tests import test_note_mode as note
+from voice.prototype.tests.test_run_shared_session import CLOCK, FakeSession, Source, heard_by
+from voice.t3 import fakes as F
+from voice.t3 import types as T
+from voice.tools.tests.replay import replay_registry
+
+
+class ApprovalReplay(note.NoteTurn):
+    WRONG = "The thread is now set to proceed."
+    QUESTION = "May I approve the request to run the formatter in Add a clamp helper?"
+
+    async def test_a_missed_approval_intent_does_not_announce_success(self):
+        seam = thread.Respond.seam(self)
+        t3 = thread.tasks_over(self, seam)
+        record = await self.replay(t3, "I approve.")
+        self.assertEqual(seam.ops("respond"), [])
+        self.assertEqual(self.spoken, [])
+        self.assert_confirmation(record)
+
+    async def test_a_checked_confirmation_reaches_the_caller_without_approving(self):
+        seam = thread.Respond.seam(self)
+        t3 = thread.worded(thread.tasks_over(self, seam), thread.FakeText(self.QUESTION))
+        record = await self.replay(t3, "I approve.", script=[self.QUESTION])
+        self.assertEqual(self.spoken, [self.QUESTION])
+        self.assert_confirmation(record)
+        self.assertEqual(seam.ops("respond"), [])
+
+    async def test_approval_does_not_affirm_a_different_open_action(self):
+        seam = thread.Respond.seam(self)
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({"I approve.": "yes"}))
+        update = t3.about("previous", STOP, "Stop the clamp helper thread.", 0)
+        t3.spoke(update)
+        record = await self.replay(t3, "I approve.")
+        self.assertEqual(seam.ops("interrupt") + seam.ops("respond"), [])
+        self.assert_confirmation(record)
+
+    async def test_a_matching_heard_approval_can_act(self):
+        seam = thread.Respond.seam(self).answer("respond", F.responded("t5", "q1", "approve", sequence=141))
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({"I approve.": "yes"}))
+        t3.spoke(t3.about("previous", APPROVE, "Approve it.", 0))
+        record = await self.replay(t3, "I approve.")
+        self.assertEqual([c[2:] for c in seam.ops("respond")], [("t5", "q1", "approve")])
+        self.assertEqual([a["kind"] for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())],
+                         ["responded"])
+
+    async def test_permission_is_not_a_follow_up_message(self):
+        words = "I give it my permission."
+        seam = thread.Respond.seam(self)
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({}, picking={words: "t5"}))
+        record = await self.replay(t3, words, note.SegmentDecider(tool="t3_tell"))
+        self.assert_confirmation(record)
+        self.assertEqual(seam.ops("send") + seam.ops("respond"), [])
+
+    async def test_a_clean_approval_transcript_cannot_pick_an_unrelated_nonwaiting_thread(self):
+        words = "Uh, it's approved."
+        seam = thread.Respond.seam(self, ("t5", "Add a clamp helper"), ("t6", "Voice fork proof"))
+        pending, unrelated = seam.listing.threads
+        seam.listing = replace(seam.listing, threads=(pending, replace(unrelated, activity=T.ThreadActivity.WORKING)))
+        t3 = thread.tasks_over(self, seam, decider=F.Reader({}, picking={words: "t6"}))
+        t3.spoken_id = "t5"
+        record = await self.replay(t3, words, note.SegmentDecider(tool="t3_ask"))
+        self.assert_confirmation(record)
+        self.assertEqual(seam.ops("respond"), [])
+
+    async def send_checked(self, line, pcm):
+        self.spoken.append(line.text)
+        return pcm, CLOCK
+
+    async def replay(self, t3, words, decider=None, script=None):
+        registry, _, _ = replay_registry()
+        tools = T3Registry(registry, t3.pending_requests)
+        self.voice.script, self.voice.asked = (script if script is not None else [self.WRONG] * 5), 0
+        with patch.object(FakeSession, "transcript", words):
+            return await prototype.run_clip(
+                Source(), "c", False, "ws://unused", decider, 0.0, Path(self.tmp.name), {}, "hybrid", tools, "gated",
+                voice=self.voice, snapshot_mode="note", final_decider=True, speak=heard_by(self.spoken),
+                send_checked=self.send_checked, task_service=partial(T3TaskService, t3=t3))
+
+    def assert_confirmation(self, record):
+        acts = [a for e in record["snapshot_after_tools"]["tasks"] for a in e.get("acts", ())]
+        self.assertEqual(len(acts), 1, acts)
+        approval = acts[0]
+        self.assertEqual(approval["kind"], "confirm_respond")
+        self.assertEqual(approval["slots"]["decision"], "approve")
+        self.assertEqual(approval["slots"]["thread"], "Add a clamp helper")

@@ -1008,10 +1008,13 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
     else:
         asr = await Session.open(url + "?intent=transcription", "asr", clock, on_event=on_asr)
     def partial_close(update):
-        answered = service.answer(waiting, update.text, clock()) if waiting is not None else []
+        approval = getattr(service, "answer_standalone_approval", None)
+        approval_events = approval(update.text, clock()) if approval is not None else []
+        answered = approval_events or (service.answer(waiting, update.text, clock()) if waiting is not None else [])
         if answered:
             point = segmenter.close(update, settle=False)
             point["answered"] = answered
+            point["typed_approval"] = bool(approval_events)
             return point
         return (close_with_decider(segmenter, update, prior_tasks) if final_decider
                 else segmenter.close(update, settle=False))
@@ -1350,9 +1353,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 entry, words, delivered = fallback
                 await say_t3([entry], "t3", audio_end, words=words, delivered=lambda _, state: delivered(state),
                              render_context=False)
-            if not any(r["speech_s"] for r in replies) and not is_muted():
-                # Every checked line was refused, the fallback's too: the voice says in its own words that it has no
-                # answer, and nothing about any thread, rather than leave the caller with silence.
+            if not any(r["speech_s"] for r in replies) and not is_muted() and not closed.get("typed_approval"):
+                # Outside a typed approval turn, the voice can say in its own words that it has no answer.
                 _, held, held_pcm = await speak_note(voice, out_rate, clock(), UNHEARD_NOTE, [], log, speak=speak)
                 replies.append({"kind": "no_answer", **held})
                 log("reply", reply="no_answer", text=held["text"])

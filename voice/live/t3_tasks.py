@@ -116,6 +116,9 @@ _LEAD = r"^\W*(?:(?:ok(?:ay)?|so|and|also|please|hey|actually|now)[,\s]+)*(?:(?:
 _TELL = re.compile(_LEAD + r"(?:tell|remind|ask|let)\s+(?P<ref>.+?)\s+(?:know\s+)?(?P<link>to|that)\s+"
                    r"(?P<message>.+?)[.!?\s]*$", re.IGNORECASE)
 _STOP_VERBS = re.compile(r"\b(?:stop|halt|interrupt|abort|kill|cancel)\b", re.IGNORECASE)
+_STANDALONE_APPROVAL = re.compile(
+    r"\s*(?:(?:uh|um|okay)[,\s]+)*(?:i approve|it['’]s approved|i give (?:it|you) my (?:permission|approval)"
+    r"|permission granted)[.!\s]*", re.IGNORECASE)
 # Mason takes back a held follow-up by naming it at any time, or with a bare "never mind" right after the hold.
 _DROP_NAMED = re.compile(r"\b(?:don'?t|do not|no need to)\s+(?:pass|send|tell|give)\b|\b(?:cancel|drop|forget|"
                          r"scrap|scratch|never ?mind)\s+(?:about\s+)?(?:the|that|my)\s+(?:message|follow[- ]?up|"
@@ -1996,6 +1999,18 @@ class T3TaskService(MockTaskService):
     def open_question(self):
         """T3 reads the next words when it asked a question, or while it holds a follow-up Mason may take back."""
         return T3_WAITING if self.t3.live_question() is not None or self.t3.holding() else None
+
+    def answer_standalone_approval(self, instruction, now):
+        """Keep an explicit standalone approval on the typed path, even if no request can be confirmed."""
+        if not _STANDALONE_APPROVAL.fullmatch(instruction):
+            return []
+        question = self.t3.live_question()
+        if question is not None and question.op == APPROVE:
+            events = self.answer(T3_WAITING, instruction, now)
+            if events:
+                return events
+        update = self.t3.about(f"{self.conversation_id}:approval", APPROVE, instruction, now)
+        return [self._answered(update, instruction, now, APPROVE)]
 
     def answer(self, waiting, instruction, now):
         if waiting is not T3_WAITING:
