@@ -307,7 +307,7 @@ def _matching_spans(have: list[tuple[str, int, int]], value: str, *, thread: boo
     if not want:
         return
     words = [word for word, _, _ in have]
-    title = [word for word in want if word not in _ARTICLES] if thread else []
+    title = [word for word in want[:-1] if word not in _ARTICLES] + want[-1:] if thread else []
     i = 0
     while i < len(words):
         if words[i:i + len(want)] == want:

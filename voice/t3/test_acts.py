@@ -171,6 +171,15 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
         self.assertIn("unrequested question", check("Can Menu Load? is finished?", [status]))
 
+    def test_a_trailing_article_shaped_thread_label_cannot_be_dropped(self):
+        stop = act(Kind.CONFIRM_STOP, thread="Plan A")
+        for line in ("Should I stop the plan?", "Should I stop Plan B?"):
+            with self.subTest(line=line):
+                self.assertIn("confirm_stop thread missing: Plan A", check(line, [stop]))
+        self.assertEqual(check("Should I stop Plan A?", [stop]), [])
+        with_article = act(Kind.CONFIRM_STOP, thread="Try the Plan A")
+        self.assertEqual(check("Should I stop Try Plan A?", [with_article]), [])
+
     def test_a_name_said_whole_is_not_judged_on_its_own_punctuation(self):
         said = act(Kind.NEEDS_THE_APP, thread=CLIPPED, decision="approve")
         line = ("I can't tell what So, uh, I want to get some work going on. Uhm, a small project, a tool that con... "
