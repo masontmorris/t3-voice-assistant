@@ -855,6 +855,7 @@ def entries(record):
             found.append(current)
         elif event["kind"] == "t3_call_reply" and current is not None:
             current["reply"], current["status"] = event.get("text"), event.get("status")
+            current["draft"] = event.get("draft", current["draft"])
             current["relays"] += 1
         elif event["kind"] == "t3_delivery" and current is not None:
             current["delivery"] = event.get("delivery")

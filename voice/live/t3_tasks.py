@@ -1777,6 +1777,13 @@ class Words:
     def accept(self, entry, text, draft) -> Rendered:
         return self.t3.speech.recite(draft, text)
 
+    def retry_relay(self, draft, turns=()) -> Rendered | None:
+        if len(draft.acts) != 1 or draft.acts[0].kind is not Say.THREAD_STATUS:
+            return None
+        return self.t3.speech.render(
+            draft.acts, turns, problems=("the call could not recite this wording; use simpler wording for the same facts",),
+            refused=(draft.text,), attempt=1, known_names=self.t3.known_names())
+
     def refuse(self, entry, rendered) -> None:
         refuse(self.update_for(entry), rendered)
 
@@ -2029,6 +2036,9 @@ class T3TaskService(MockTaskService):
 
     def accept(self, entry, text, draft) -> Rendered:
         return Words(self.t3, self.update_for).accept(entry, text, draft)
+
+    def retry_relay(self, draft, turns=()) -> Rendered | None:
+        return Words(self.t3, self.update_for).retry_relay(draft, turns)
 
     def refuse(self, entry, rendered) -> None:
         Words(self.t3, self.update_for).refuse(entry, rendered)

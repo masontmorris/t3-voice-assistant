@@ -541,7 +541,15 @@ async def say_acts(session, rate, since, entry, words, turns, log, *, send_audio
     reply = fixed_reply("", b"", rate, 0)
     spoken = None
     if draft.line is not None and not is_muted():
+        retry_relay = getattr(words, "retry_relay", None)
         for attempt in range(MAX_RELAYS):
+            if attempt and retry_relay is not None:
+                alternate = await asyncio.to_thread(retry_relay, draft.line, turns)
+                if alternate is not None:
+                    log("t3_relay_redraft", line=alternate.raw, problems=alternate.problems, error=alternate.error,
+                        decider=_verdict(alternate))
+                    if alternate.line is not None:
+                        draft = alternate
             reply, pcm = await relay_draft(session, rate, since, draft.line, abandoned=is_muted, attempt=attempt)
             if reply["status"] == "completed" and not reply["function_calls"] and pcm:
                 spoken = words.accept(entry, reply["text"], draft.line)
@@ -553,7 +561,8 @@ async def say_acts(session, rate, since, entry, words, turns, log, *, send_audio
                 spoken = Rendered(None, raw=raw, error="call reply missing audio or incomplete")
             if spoken.line is None:
                 words.refuse(entry, spoken)
-            log("t3_call_reply", text=reply["text"], status=reply["status"], generated_audio_s=reply["speech_s"],
+            log("t3_call_reply", text=reply["text"], draft=draft.line.text, status=reply["status"],
+                status_reason=reply.get("status_reason"), generated_audio_s=reply["speech_s"],
                 problems=spoken.problems, error=spoken.error, attempt=attempt + 1)
             if (spoken.line is not None or reply["status"] not in ("completed", "cancelled", "incomplete")
                     or reply.get("status_reason") == "turn_detected" or is_muted()):
