@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from voice.live.t3_tasks import ANSWER, APPROVE, DENY, T3Registry
+from voice.live.t3_tasks import ANSWER, APPROVE, DENY, T3Registry, with_thread
 from voice.prototype import run
 from voice.prototype.segmenter import use_decider_cache
 from voice.segmentation.contract import TranscriptUpdate
@@ -76,7 +76,7 @@ def routed(client, utterance: str, waiting: str | None) -> list[str]:
     segmenter.pending_questions = list(tools.questions)
     segmenter.conversation_mode = True
     segmenter.orch.gate, segmenter.orch.side_effects_wait_for_final = PLAN_A, True
-    segmenter.prior_resolved_tasks = run.with_thread((), THREAD)
+    segmenter.prior_resolved_tasks = with_thread((), THREAD)
     run.close_with_decider(segmenter, TranscriptUpdate(1, utterance, True))
     dispatched = {d["task_id"] for d in segmenter.dispatch_log}
     return sorted({(r.get("tool") or {}).get("tool") for r in segmenter.records()

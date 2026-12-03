@@ -10,14 +10,16 @@ import socket
 import threading
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
-from unittest.mock import patch
-
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from voice.live.facts import ungrounded
 from voice.live.replycheck import ReplyCheck
 from voice.live.server import Conversation
+from voice.live.t3_tasks import ASK, T3Registry, T3TaskService
+from voice.live.tests.test_t3_tasks import listing, tasks_over
 from voice.prototype import run as prototype
 from voice.prototype.tasks import MockTaskService
 from voice.prototype.tests import isolate_decider_cache
@@ -30,6 +32,7 @@ from voice.t3.speech import Rendered, Speech
 from voice.t3.test_verify import Failing
 from voice.t3.verify import Claim, Decider
 from voice.prototype.tests.test_clarification import Decider as SegmentDecider, pick
+from voice.tools import registry
 from voice.tools.registry import ToolCall
 
 EARLIER = ("Could you check the weather in Raleigh today?", "Okay, and these are decent results.")
@@ -102,10 +105,10 @@ class NoteTurn(unittest.IsolatedAsyncioTestCase):
         self.voice = await prototype.Session.open("ws://unused", "voice", lambda: CLOCK)
         self.spoken = []
 
-    async def turn(self, script, source=None, decider=None, **more):
+    async def turn(self, script, source=None, decider=None, tools=None, **more):
         self.voice.script, self.voice.asked = script, 0
         return await prototype.run_clip(
-            source or Source(), "c", False, "ws://unused", decider, 0.0, Path(self.tmp.name), {}, "hybrid", None, "gated",
+            source or Source(), "c", False, "ws://unused", decider, 0.0, Path(self.tmp.name), {}, "hybrid", tools, "gated",
             voice=self.voice, snapshot_mode="note", prior_utterances=EARLIER, final_decider=True, recall="note",
             speak=heard_by(self.spoken), **more)
 
@@ -764,6 +767,54 @@ class Streaming(Scripted):
                 break
         await self.push({"type": "response.done",
                          "response": {"status": "cancelled" if self.cancelled else "completed", "output": []}})
+
+
+class InterruptedThreadTurn(NoteTurn):
+    async def replacement(self, delivery):
+        title = "Tidy the Save Slots"
+        words = "Actually, never mind that. What's two plus two?"
+        answer = "Two plus two is four."
+        seam = F.FakeSeam(read=F.state(thread="t1", title=title))
+        seam.listing = listing(("t1", title))
+        t3 = tasks_over(self, seam, decider=F.Reader({words: "withdraw"}))
+        tools = T3Registry(registry.build(None, None, None), t3.pending_requests)
+
+        class Routing(SegmentDecider):
+            def call(self, route, body, label=""):
+                state = body["state"]
+                self.tool = ASK if state.get("prior_resolved_tasks") else "none"
+                result = super().call(route, body, label)
+                if self.tool == "none":
+                    for name, question in body["questions"].items():
+                        if name.endswith("_kind"):
+                            result["response"]["answers"][name] = pick("chitchat", question)
+                return result
+
+        previous = t3.about("conv_turn_000:task_1", ASK, "How's the save slot thread going?", 0)
+        self.assertEqual([a.kind for a in previous.acts], [S.CONFIRM_THREAD])
+        first = T3TaskService(SimpleNamespace(), "conv_turn_000", 0.0, t3=t3)
+        first.executions["task_1"] = first._execution("task_1", previous, 0, ASK)
+        first.record_delivery({"task_id": "task_1"}, delivery)
+
+        decider = Routing()
+        with patch.object(FakeSession, "transcript", words):
+            record = await self.turn([answer], decider=decider, tools=tools, task_service=partial(T3TaskService, t3=t3))
+        return record, decider.bodies, t3, title, answer
+
+    async def test_the_final_route_does_not_offer_the_thread_the_transcript_just_withdrew(self):
+        record, bodies, t3, title, answer = await self.replacement("sent")
+        self.assertTrue(bodies)
+        self.assertNotIn("prior_resolved_tasks", bodies[0]["state"])
+        self.assertEqual(bodies[0]["state"]["withdrawn_question"], {"threads": [title]})
+        self.assertEqual(record["dispatch_log"], [])
+        self.assertEqual(self.spoken, [answer])
+        self.assertIsNone(t3.live_question())
+
+    async def test_withdrawal_does_not_reask_an_interrupted_thread_confirmation(self):
+        _, bodies, t3, _, answer = await self.replacement("partial")
+        self.assertTrue(bodies, "the finalized request must reach routing instead of reasking the interrupted prompt")
+        self.assertEqual(self.spoken, [answer])
+        self.assertIsNone(t3.live_question())
 
 
 class T3TurnTest(NoteTurn):

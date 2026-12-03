@@ -20,7 +20,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from voice.live.t3_tasks import T3Registry
+from voice.live.t3_tasks import T3Registry, with_thread
 from voice.prototype import run
 from voice.segmentation.contract import Intent, TranscriptUpdate
 from voice.segmentation.gate import PLAN_A
@@ -86,7 +86,7 @@ def decide(client, utterance, recent, earlier, mode):
     segmenter.prior_resolved_tasks = prior
     update = TranscriptUpdate(1, utterance, True)
     if mode == "after":
-        segmenter.prior_resolved_tasks = run.with_thread(prior, recent)
+        segmenter.prior_resolved_tasks = with_thread(prior, recent)
         run.close_with_decider(segmenter, update, prior)
     else:
         if utterance_intent(utterance).intent == Intent.REQUEST:
