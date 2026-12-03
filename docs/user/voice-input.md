@@ -140,10 +140,17 @@ you select **End call**. One call is open at a time. The command palette has **S
 voice call**, and **Composer: Start or End Voice Call** can be bound in
 [Keybindings settings](./keybindings.md); it has no default shortcut.
 
+If a turn fails, you can try speaking again without ending the call. When you end the
+call, you can start another while the transcript saves. A notice tells you whether the
+save succeeded. If it couldn't be confirmed, check the call's thread and make sure T3
+is connected.
+
 ### What goes where
 
-- **T3 transcript.** When a call ends, T3 saves a text-only **Voice call** card
-  in the thread you opened it from. Shared guests cannot see the card, and T3
+- **T3 transcript.** A saved transcript appears as a text-only **Voice call**
+  card in the thread you opened it from. Open it to read who said what, and
+  select **Evidence** on a line about a thread to see what it was based on.
+  Shared guests cannot see the card, and T3
   does not include it in agent context or thread summaries. If you ask the voice
   to send a message to an agent, that message goes to the agent as usual.
 - **Raw audio.** Your microphone audio goes to your voice server, which

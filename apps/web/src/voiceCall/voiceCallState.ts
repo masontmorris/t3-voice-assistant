@@ -1,5 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { VoiceCallError, VoiceServerMessage } from "./voiceCallProtocol";
+import type { VoiceCallError, VoiceServerMessage, VoiceTurnFailure } from "./voiceCallProtocol";
 
 export type VoiceCallPhase = "connecting" | "listening" | "thinking" | "speaking";
 
@@ -20,15 +20,26 @@ export type VoiceCall = {
   readonly phrases: number;
   /** Set once the call has ended on its own; a call the caller hangs up is simply gone. */
   readonly error: VoiceCallError | null;
+  readonly turnFailure: VoiceTurnFailure | null;
 };
 
 /** The call reports its playback queue ran dry, which is when speaking ends for the caller. */
-export type VoiceCallEvent = VoiceServerMessage | { readonly type: "drained" };
+export type VoiceCallEvent =
+  | Exclude<VoiceServerMessage, { readonly type: "transcript_save" }>
+  | { readonly type: "drained" };
 
 const KEPT_CAPTIONS = 40;
 
 export function newVoiceCall(environmentId: EnvironmentId, threadId: ThreadId): VoiceCall {
-  return { environmentId, threadId, phase: "connecting", captions: [], phrases: 0, error: null };
+  return {
+    environmentId,
+    threadId,
+    phase: "connecting",
+    captions: [],
+    phrases: 0,
+    error: null,
+    turnFailure: null,
+  };
 }
 
 function withCaption(call: VoiceCall, caption: VoiceCaption): VoiceCall {
@@ -40,17 +51,22 @@ export function applyVoiceCallEvent(call: VoiceCall, event: VoiceCallEvent): Voi
   if (call.error !== null) return call;
   switch (event.type) {
     case "ready":
-    case "turn_start":
     case "barge_in":
       return { ...call, phase: "listening" };
+    case "turn_start":
+      return { ...call, phase: "listening", turnFailure: null };
     case "turn_end":
-      return { ...call, phase: "thinking" };
+      return call.turnFailure === null ? { ...call, phase: "thinking" } : call;
     case "reply_start":
       return { ...call, phase: "speaking" };
     case "drained":
       return call.phase === "speaking" ? { ...call, phase: "listening" } : call;
     case "turn_done":
-      return call.phase === "speaking" ? call : { ...call, phase: "listening" };
+      return {
+        ...call,
+        phase: call.phase === "speaking" ? "speaking" : "listening",
+        turnFailure: event.error ?? call.turnFailure,
+      };
     case "heard":
       return withCaption(call, {
         key: `caller-${event.turn}`,

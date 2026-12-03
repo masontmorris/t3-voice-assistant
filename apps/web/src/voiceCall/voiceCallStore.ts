@@ -1,5 +1,8 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import { create } from "zustand";
+import { toastManager } from "../components/ui/toast";
+import { m } from "../i18n/messages";
 import { claimMicrophone } from "../speech/microphoneOwner";
 import { readVoiceServerReach } from "./useVoiceServerReach";
 import { openVoiceCall, type VoiceCallSession } from "./voiceCallSession";
@@ -28,6 +31,7 @@ function startVoiceCall(input: {
   if (session) return false;
   const releaseMicrophone = claimMicrophone("call");
   if (!releaseMicrophone) return false;
+  let savingToast: ReturnType<typeof toastManager.add> | undefined;
   useVoiceCallStore.setState({ call: newVoiceCall(input.environmentId, input.threadId) });
   const opened: VoiceCallSession = openVoiceCall({
     url: input.url,
@@ -47,6 +51,26 @@ function startVoiceCall(input: {
       useVoiceCallStore.setState(({ call }) => ({
         call: error === null || call === null ? null : failVoiceCall(call, error),
       }));
+    },
+    onTranscriptSave: (status) => {
+      if (status === "saving") {
+        savingToast = toastManager.add({
+          type: "loading",
+          title: m(msg("Saving call transcript…")),
+          timeout: 0,
+        });
+        return;
+      }
+      if (savingToast !== undefined) toastManager.close(savingToast);
+      if (status === "saved") {
+        toastManager.add({ type: "success", title: m(msg("Call transcript saved.")) });
+      } else if (status === "failed") {
+        toastManager.add({
+          type: "error",
+          title: m(msg("Could not confirm the call transcript was saved.")),
+          description: m(msg("Check the call's thread and make sure T3 is connected.")),
+        });
+      }
     },
   });
   session = opened;

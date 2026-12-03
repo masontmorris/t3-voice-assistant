@@ -46,7 +46,7 @@ from voice.t3.journal import JournalTask, Kind, Status, T3Journal, ulid
 from voice.t3.pick.model import FREE_MODEL, PAID_MODEL, LiveClient
 from voice.t3.pick.project import pick_project
 from voice.t3.realtime_writer import RealtimeWriter
-from voice.t3.seam import SeamConnectionEnded, SeamRefused, SeamUnavailable, T3Seam
+from voice.t3.seam import SeamConnectionEnded, SeamProtocolError, SeamRefused, SeamUnavailable, T3Seam
 from voice.t3.speech import (Brief, Launch, Lane, LocalText, Rendered, RequestGate, Speech, candidate_names, named, reference,
                              text_model, without_request)
 from voice.t3.verify import (ABOUT_LINE_YES, NAMES_SURE, NEED, NO_ANSWER, NO_THREAD_NOTE, NONE, UNCLEAR,
@@ -458,17 +458,28 @@ class T3Tasks:
                                                 self.project_names().get(state.project_id), now)
             return state
 
-    def record_call(self, thread_id: str, call_id: str, started_at: str, ended_at: str, lines: list[dict]) -> bool:
-        """Record a call's transcript on the thread it was opened on, once. False when T3 did not take it."""
+    def record_call(self, thread_id: str, call_id: str, started_at: str, ended_at: str, lines: list[dict],
+                    *, deadline: float) -> bool:
+        """Record a call on its thread, starting each attempt before the save deadline."""
         with self.lock:
-            seam = self.follow.ensure(time.monotonic())
+            now = time.monotonic()
+            if now >= deadline:
+                return False
+            seam = self.follow.ensure(now)
         if seam is None:
             return False
-        try:
-            seam.record_call(ulid(), thread_id, call_id, started_at, ended_at, lines)
-        except (SeamRefused, SeamUnavailable, SeamConnectionEnded):
-            return False
-        return True
+        request_id = ulid()
+        for _ in range(2):
+            if time.monotonic() >= deadline:
+                return False
+            try:
+                seam.record_call(request_id, thread_id, call_id, started_at, ended_at, lines)
+            except (SeamRefused, SeamProtocolError, SeamConnectionEnded):
+                return False
+            except SeamUnavailable:
+                continue
+            return True
+        return False
 
     def end_call(self) -> None:
         with self.lock:

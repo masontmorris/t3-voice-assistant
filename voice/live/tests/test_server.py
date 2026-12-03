@@ -319,7 +319,9 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
                         done = await self.until(ws, "turn_done", log)
                         self.assertEqual(done["turn"], seed)
                         if seed == 2:
-                            self.assertIn("closed while waiting", done["error"])
+                            self.assertEqual(done["error"], "turn_failed")
+                            failed = json.loads((Path(self.tmp.name) / "turn_002.json").read_text())
+                            self.assertIn("closed while waiting", failed["error"])
                         else:
                             self.assertIsNone(done["error"])
                     self.assertIn("audio", log)
