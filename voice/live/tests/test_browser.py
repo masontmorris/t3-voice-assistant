@@ -48,7 +48,8 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         session_patch.start()
         self.addCleanup(session_patch.stop)
         self.ws_server = await serve(self.live.handler, "127.0.0.1", 0,
-                                     process_request=server.authorize(test_server.SECRET))
+                                     process_request=server.authorize(test_server.SECRET),
+                                     subprotocols=[server.PROBE_PROTOCOL], select_subprotocol=server.select_protocol)
         port = self.ws_server.sockets[0].getsockname()[1]
         self.url = f"ws://127.0.0.1:{port}"
         self.http = f"http://127.0.0.1:{port}"
@@ -64,6 +65,38 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
 
     async def browser(self):
         return await websockets.connect(self.url, additional_headers={"Origin": "http://example.com"})
+
+    async def connect_probe(self):
+        return await websockets.connect(self.url, origin="http://example.com",
+                                        subprotocols=[server.PROBE_PROTOCOL])
+
+    async def test_probe_requires_authentication(self):
+        async with await self.connect_probe() as ws:
+            await ws.send("auth wrong")
+            await ws.send(json.dumps({"environment": "env-a"}))
+            with self.assertRaises(ConnectionClosed) as caught:
+                await ws.recv()
+            self.assertEqual(caught.exception.rcvd.code, 1008)
+
+    async def test_probe_checks_readiness_and_environment_without_opening_a_call(self):
+        seam = F.FakeSeam()
+        seam.hello = replace(seam.hello, environment_id="env-a")
+        t3 = tasks_over(self, seam)
+        for integration, backend_ready, environment, expected in (
+            (None, True, "env-a", "no-t3"),
+            (t3, False, "env-a", "backend-down"),
+            (t3, True, "env-b", "other-environment"),
+            (t3, True, "env-a", "ready"),
+        ):
+            with self.subTest(status=expected):
+                self.live.t3 = integration
+                self.live.backend_ready = lambda: backend_ready
+                async with await self.connect_probe() as ws:
+                    await ws.send(f"auth {test_server.SECRET}")
+                    await ws.send(json.dumps({"environment": environment}))
+                    self.assertEqual(json.loads(await ws.recv()), {"type": "voice-probe", "status": expected})
+                self.assertIsNone(self.live.active)
+                self.assertEqual(t3.call, 0)
 
     async def send(self, ws, pcm):
         for offset in range(0, len(pcm), 640):
