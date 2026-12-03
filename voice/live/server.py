@@ -93,8 +93,8 @@ The persona comes from --prompt (default $VOICE_HOME/live/prompt.txt), read when
 the file is missing, note mode uses `NOTE_PERSONA` and the older modes the prototype's built-in persona.
 
 Needs the GPU (run it inside the lease) and, for the decider, LIQUID_API_KEY (liquid, the default) or
-OPENROUTER_API_KEY (cloud) from VOICE_ENV_FILE. Writes one JSON record and the turn's input and reply audio per turn
-under --out, all under $VOICE_HOME, never in the repo. Stops on Ctrl+C, when $VOICE_HOME/live/STOP appears, or after
+OPENROUTER_API_KEY (cloud) from VOICE_ENV_FILE. Only with --evidence, writes JSON records and captured audio under
+--out or $VOICE_HOME/evidence/live. Stops on Ctrl+C, when $VOICE_HOME/live/STOP appears, or after
 --max-minutes.
 """
 
@@ -110,6 +110,7 @@ import re
 import secrets
 import stat
 import subprocess
+import tempfile
 import threading
 import time
 from contextlib import AsyncExitStack, nullcontext
@@ -123,13 +124,13 @@ from urllib.parse import urlsplit
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-from voice.live import eou_audio, eou_smart_turn
+from voice.live import eou_audio, eou_smart_turn, evidence
 from voice.live.browser_recording import BrowserRecording, call_dir
 from voice.live.endpoint import RATE, Audio, Check, End, Endpointer, Settings, Start, State, voiced_ms
 from voice.live.overlap import (Overlap, OverlapSettings, Playback, Verdict, classify, played_part, transcribe,
                                  words)
 from voice.local_decider.client import D1Client, decider as make_decider, default_decider
-from voice.prototype.realtime import VOICE_HOME, Server, Session, write_pcm16
+from voice.prototype.realtime import VOICE_HOME, Server, Session
 from voice.prototype.run import (FORMAT_LINES, NOTE_PERSONA, PERSONA, by_ear, create_item, floor_free,
                                  heard_prefix, interrupted_note, plain_text, run_clip, say_acts, update_session)
 from voice.live.ledger import ConversationLedger
@@ -1225,7 +1226,7 @@ class Conversation:
                                     task_service=live.task_service,
                                     send_checked=lambda line, pcm: self.speak_t3(turn, line, pcm),
                                     is_muted=lambda: turn.muted, reply_check=self.reply_check(turn),
-                                    on_heard=lambda text: self.heard(turn, text))
+                                    on_heard=lambda text: self.heard(turn, text), write_audio=evidence.write_audio)
             # Sound still being judged may continue this turn: until it is known, the turn has not finished.
             await floor_free(self.voice)
             if turn.reply_started and turn.first_audio is None and self.sender is not None and not self.sender.done():
@@ -1246,10 +1247,11 @@ class Conversation:
                           "eou": getattr(live.args, "eou", "silence"),
                           "barge_in": None,
                           "call": {"turn": len(self.ledger.turns), "session_turn": self.session_turns}}
-        write_pcm16(live.out / f"{turn.name}_input.wav", bytes(turn.pcm), RATE)
-        self.write_record(turn, record)
-        if turn.barge_in is not None and not turn.barge_in.heard.done():
-            turn.barge_in.heard.add_done_callback(lambda _: self.write_record(turn, record))
+        if live.out is not None:
+            evidence.write_audio(live.out / f"{turn.name}_input.wav", bytes(turn.pcm), RATE)
+            self.write_record(turn, record)
+            if turn.barge_in is not None and not turn.barge_in.heard.done():
+                turn.barge_in.heard.add_done_callback(lambda _: self.write_record(turn, record))
         replies = [r for r in record.get("replies", []) if r.get("text") and r.get("delivery", "sent") == "sent"]
         done = {"type": "turn_done", "turn": turn.n, "transcript": record.get("final_transcript"),
                 "replies": [r.get("text") for r in replies], "error": record.get("error"),
@@ -1257,7 +1259,10 @@ class Conversation:
                 "rows": [r["row"] for r in replies if r.get("row")],
                 "metrics": {**record.get("metrics", {}), **turn.metrics()}}
         self.post(done)
-        print(f"{turn.name} {json.dumps(done['metrics'])}", flush=True)
+        metrics = done["metrics"]
+        if live.out is None and metrics["overlap"] is not None:
+            metrics = {**metrics, "overlap": {"verdict": metrics["overlap"]["verdict"]}}
+        print(f"{turn.name} {json.dumps(metrics)}", flush=True)
 
     async def run_idle(self, turn):
         live, timeline = self.live, []
@@ -1296,9 +1301,9 @@ class Conversation:
                     update.acts, update.sequences = draft_update.acts, draft_update.sequences
                     update.problems, update.refused, update.tries = draft_update.problems, draft_update.refused, draft_update.tries
                     record["replies"].append({"kind": "t3_update", "row": update.row, **reply})
-                    if sent:
+                    if sent and live.out is not None:
                         suffix = f"_{len(record['replies'])}" if len(record["replies"]) > 1 else ""
-                        write_pcm16(live.out / f"{turn.stem}_t3_update{suffix}.wav", sent, turn.out_rate)
+                        evidence.write_audio(live.out / f"{turn.stem}_t3_update{suffix}.wav", sent, turn.out_rate)
                     log("reply", reply="t3_update", text=reply["text"])
                     if turn.muted:
                         break
@@ -1326,9 +1331,13 @@ class Conversation:
 
     def write_record(self, turn, record):
         """The turn's record, written when the turn ends and again when a read-back still pending then lands."""
+        if self.live.out is None:
+            return
         if turn.barge_in is not None:
             record["live"]["barge_in"] = turn.barge_in.record()
-        (self.live.out / f"{turn.name}.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+        with evidence.open_private(self.live.out / f"{turn.name}.json", "w", encoding="utf-8") as file:
+            json.dump(record, file, indent=1)
+            file.write("\n")
 
     async def close(self):
         if self.news is not None:
@@ -1352,7 +1361,8 @@ class Conversation:
 
 class Live:
     def __init__(self, args, url, decider, tools, out, decider_lock=None, eou=None, *, secret, claims=None):
-        self.args, self.url, self.decider, self.tools, self.out = args, url, decider, tools, out
+        self.args, self.url, self.decider, self.tools = args, url, decider, tools
+        self.out = out if getattr(args, "evidence", False) else None
         self.task_service = self.t3 = None
         self.claims = claims
         self.news = asyncio.Event()
@@ -1368,7 +1378,7 @@ class Live:
         self.saves: set[asyncio.Task] = set()
         self.overlap_settings = OverlapSettings(confirm_ms=getattr(args, "confirm_ms", OverlapSettings.confirm_ms))
         self.barge_in_note = getattr(args, "barge_in_note", "off") == "on"
-        self.record_calls = getattr(args, "call_recording", "off") == "on"
+        self.record_calls = self.out is not None and getattr(args, "call_recording", "off") == "on"
 
     async def transcribe(self, pcm):
         return await transcribe(self.url, pcm, Session)
@@ -1391,10 +1401,12 @@ class Live:
         it."""
         self.overlaps += 1
         entry["n"] = self.overlaps
+        if self.out is None:
+            return
         if pcm is not None:
             entry["audio"] = f"overlap_{self.overlaps:03d}.wav"
-            write_pcm16(self.out / entry["audio"], bytes(pcm), RATE)
-        with open(self.out / "overlaps.jsonl", "a", encoding="utf-8") as log:
+            evidence.write_audio(self.out / entry["audio"], bytes(pcm), RATE)
+        with evidence.open_private(self.out / "overlaps.jsonl", "a", encoding="utf-8") as log:
             log.write(json.dumps(entry) + "\n")
         print(f"overlap {json.dumps(entry)}", flush=True)
 
@@ -1460,9 +1472,9 @@ async def main_async(args):
     host = check_bind(args.host or tailscale_ipv4())
     secret = shared_secret()
     args.stop_file.unlink(missing_ok=True)
-    use_decider_cache(args.decider_cache, args.decider_budget)
-    out = args.out or EVIDENCE / datetime.now().strftime("%Y%m%d-%H%M%S")
-    out.mkdir(parents=True, exist_ok=True)
+    if args.decider == "cloud":
+        use_decider_cache(args.decider_cache, args.decider_budget)
+    out = evidence.run_directory(EVIDENCE, args.out) if getattr(args, "evidence", False) else None
     url = f"ws://127.0.0.1:{args.lfm_port}/v1/realtime"
     # One KV pool for both sessions. Split evenly, the voice session got a third of -c while the ASR session used a
     # few hundred tokens of its share (measured: n_ctx_slot = 11008 in the recorded call's llama-server log).
@@ -1470,12 +1482,13 @@ async def main_async(args):
     cloud_lock = threading.Lock()
     tools_context = nullcontext() if args.mock_tools else open_registry(lock=cloud_lock)
     eou_mode, eou_port = getattr(args, "eou", "silence"), getattr(args, "eou_port", eou_audio.PORT)
-    eou_context = eou_audio.server(eou_port, out / "eou-server.log") if eou_mode == "audio" else nullcontext()
     async with AsyncExitStack() as stack:
+        logs = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="voice-model-")))
+        eou_context = eou_audio.server(eou_port, logs / "eou-server.log") if eou_mode == "audio" else nullcontext()
         tools = stack.enter_context(tools_context)
-        server = stack.enter_context(Server(args.lfm_port, out / "llama-server.log", lfm_args,
+        server = stack.enter_context(Server(args.lfm_port, logs / "llama-server.log", lfm_args,
                                             slots(getattr(args, "asr_stagger", 1))))
-        decider = stack.enter_context(make_decider(args.decider, out))
+        decider = stack.enter_context(make_decider(args.decider, logs))
         eou_server = stack.enter_context(eou_context)
         eou = open_eou(args, eou_mode, eou_server, eou_port)
         t3 = None
@@ -1483,7 +1496,7 @@ async def main_async(args):
         # The gate takes a second connection to the local decider's d1-2B when it runs one, as the speech decider does.
         shared_gate = f"http://{decider.host}:{decider.port}" if args.decider == "d1" else None
         local_text, gate = stack.enter_context(local_summariser(
-            getattr(args, "local_text", "auto") if getattr(args, "t3", "off") == "on" else "off", out, shared_gate))
+            getattr(args, "local_text", "auto") if getattr(args, "t3", "off") == "on" else "off", logs, shared_gate))
         if getattr(args, "t3", "off") == "on":
             writer = live_writer(url)
             if writer is not None:
@@ -1521,7 +1534,7 @@ async def main_async(args):
                          process_request=authorize(secret, origins=tuple(getattr(args, "allow_origin", ()))), max_size=2 ** 20):
             _, prompt_source = load_persona(args.prompt)
             print(f"llama-server pid {server.proc.pid} healthy after {server.startup_s:.1f} s", flush=True)
-            print(f"live server on ws://{host}:{args.port}, prompt: {prompt_source}, records: {out}", flush=True)
+            print(f"live server on ws://{host}:{args.port}, prompt: {prompt_source}, records: {out or 'off'}", flush=True)
             await wait_for_stop(args.max_minutes, args.stop_file)
             if live.active is not None:
                 await live.active.ws.close(1001, "server stopping")
@@ -1614,9 +1627,10 @@ def main():
                         help="tell the voice session what the person heard of the reply a barge-in stops, before the "
                              "new turn's audio (default off: the A/B found no gain; the turn record keeps what was "
                              "heard either way)")
+    parser.add_argument("--evidence", action="store_true", help="save private debug turn records and audio (default off)")
     parser.add_argument("--call-recording", choices=["on", "off"], default="off",
-                        help="record each browser call as call-NNN/conversation.wav in --out: the microphone as "
-                             "received and the audio the page reported playing, on one timeline (default off)")
+                        help="with --evidence, record browser calls that request it as call-NNN/conversation.wav "
+                             "(microphone and playback together; default off)")
     parser.add_argument("--allow-origin", action="append", default=[], metavar="ORIGIN",
                         help="a page origin, such as the T3 app's, that may open a browser call; once any is given, "
                              "pages from other origins than this server's own are refused (repeatable)")
@@ -1646,10 +1660,13 @@ def main():
                              "transcript updates N times per block (default 1: one update per 0.96 s)")
     parser.add_argument("--lfm-port", type=int, default=8095)
     parser.add_argument("--lfm-ctx", type=int, default=32768, help="LFM3's total context (default 32768)")
-    parser.add_argument("--out", type=Path, help="records directory; a new one under $VOICE_HOME/evidence/live")
+    parser.add_argument("--out", type=Path, help="with --evidence, a private records directory "
+                                                "(default: new run under $VOICE_HOME/evidence/live)")
     parser.add_argument("--decider-cache", type=Path, default=EVIDENCE / "decider-cache")
     parser.add_argument("--decider-budget", type=int, default=200, help="stop when the ledger holds this many attempts")
     args = parser.parse_args()
+    if args.call_recording == "on" and not args.evidence:
+        parser.error("--call-recording on requires --evidence")
     if args.segmenter != "hybrid":
         parser.error("the gated turn needs the hybrid segmenter")
     if args.t3 == "on" and args.mock_tools:
