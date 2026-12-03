@@ -460,7 +460,8 @@ class T3Tasks:
 
     def record_call(self, thread_id: str, call_id: str, started_at: str, ended_at: str, lines: list[dict]) -> bool:
         """Record a call on its thread, replaying the same write once if T3 is briefly unavailable."""
-        seam = self.follow.seam
+        with self.lock:
+            seam = self.follow.ensure(time.monotonic())
         if seam is None:
             return False
         request_id = ulid()

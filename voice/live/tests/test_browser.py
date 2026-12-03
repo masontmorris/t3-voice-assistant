@@ -23,6 +23,7 @@ from voice.live import server
 from voice.live.tests import test_server
 from voice.live.tests.test_endpoint import noise, tone
 from voice.live.tests.test_t3_tasks import tasks_over
+from voice.t3 import lifecycle as L
 from voice.t3 import fakes as F
 from voice.t3 import types as T
 from voice.t3.journal import Status
@@ -285,12 +286,18 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.live.t3 = tasks_over(self, seam)
         await self.call_on_thread(thread)
 
-    async def finish_thread_call(self, ws):
+    async def start_thread_call(self, ws):
         await ws.send(f"auth {test_server.SECRET}")
         await ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
         await self.until(ws, "ready", [])
         await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
         await self.until(ws, "turn_done", [])
+
+    async def finish_thread_call(self, ws):
+        await self.start_thread_call(ws)
+        await self.request_transcript_status(ws)
+
+    async def request_transcript_status(self, ws):
         await ws.send(json.dumps({"type": "finish"}))
         # The old handler kept serving the call instead of acknowledging its end.
         await ws.send(json.dumps({"type": "ping", "t": 0}))
@@ -348,6 +355,24 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
                 unblock.set()
         first, second = [call for call in seam.calls if call[0] == "record_call"]
         self.assertEqual(first, second, "retry the identical idempotent write")
+
+    async def test_hangup_reconnects_to_t3_after_reconnect_attempts_are_exhausted(self):
+        seam = F.FakeSeam(read=F.state(thread="t5"))
+        recovered = F.FakeSeam()
+        self.live.t3 = t3 = tasks_over(self, seam)
+        connect = F.Connector(seam, *([T.UNREACHABLE] * (L.MAX_FAILURES - 1)), recovered)
+        t3.follow.connect = connect
+        async with await self.browser() as ws:
+            await self.start_thread_call(ws)
+            t3.follow.socket_end(T.UNREACHABLE, 0)
+            while t3.follow.socket.due_at is not None:
+                t3.follow.ensure(t3.follow.socket.due_at)
+            self.assertIsNone(t3.follow.seam)
+            self.assertIsNone(t3.follow.dead)
+            await self.request_transcript_status(ws)
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                             {"type": "transcript_save", "status": "saved"})
+        self.assertEqual([call[2] for call in recovered.calls if call[0] == "record_call"], ["t5"])
 
     async def test_a_second_call_keeps_its_t3_state_while_the_first_one_is_still_saving(self):
         states = {tid: F.state(thread=tid, title=title) for tid, title in (("t5", "Add a clamp helper"),
