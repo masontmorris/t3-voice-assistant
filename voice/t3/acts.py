@@ -255,6 +255,7 @@ MAX_SENTENCES_PER_ACT = 2
 # is.") in place of saying it, in 9 of 9 rehearsed relays, and says the same question without the marks.
 _NAMES = ("thread", "project", "candidates", "available", "begun_in")
 _QUOTE = "[\"\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
+_QUOTED = re.compile(rf"{_QUOTE}([^{_QUOTE[1:-1]}]*){_QUOTE}")
 
 
 _TOKEN = re.compile(r"\d+(?:[.,:/]\d+)*|[%$€£]|\w+(?:'\w+)*")
@@ -430,7 +431,12 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
     if len(_SENTENCE.findall(form if form[-1] in ".!?" else form + ".")) > MAX_SENTENCES_PER_ACT * len(acts):
         problems.append("too long")
     names = [v for a in acts for name in _NAMES if name in a.slots for v in _named_values(a.slots[name])]
-    if any(re.search(f"{_QUOTE}{re.escape(name)}{_QUOTE}", text, re.IGNORECASE) for name in names):
+    quoted = [_word_spans(match[1]) for match in _QUOTED.finditer(text)]
+    if any(re.search(f"{_QUOTE}{re.escape(name)}{_QUOTE}", text, re.IGNORECASE) for name in names) or any(
+        span[-1] == words[-1] and all(word in _ARTICLES for word, _, _ in words[:len(words) - len(span)])
+        for words in quoted for a in acts if "thread" in a.slots for name in _named_values(a.slots["thread"])
+        for span in _matching_spans(words, name, thread=True)
+    ):
         problems.append("quotes around a name")
     expects_question = any(a.kind in QUESTIONS for a in acts)
     if expects_question and not text.endswith("?"):

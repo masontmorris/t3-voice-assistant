@@ -190,6 +190,14 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
         self.assertIn("unrequested question", check("Can Menu Load? is finished?", [status]))
 
+    def test_a_quoted_thread_title_is_rejected_even_without_its_articles(self):
+        stop = act(Kind.CONFIRM_STOP, thread="Polish the Main Menu")
+        for line in ('Should I stop "Polish Main Menu"?', 'Should I stop “Polish, a Main Menu”?',
+                     'Should I stop "the Polish Main Menu"?'):
+            with self.subTest(line=line):
+                self.assertIn("quotes around a name", check(line, [stop]))
+        self.assertEqual(check('Should I stop Polish Main Menu after it says "done"?', [stop]), [])
+
     def test_title_spans_survive_unicode_lowercase_expansion(self):
         status = act(Kind.THREAD_STATUS, thread="Can the İstanbul Menu Load?", status="finished")
         for title in ("Can the İstanbul Menu Load?", "Can İstanbul Menu Load?"):
