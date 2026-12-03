@@ -166,6 +166,16 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check_names("Polish Main Menu is finished, as is Main Menu.", (status,), known),
                          ["unlisted title: Main Menu"])
 
+    def test_an_exact_known_title_is_not_a_variant_of_another_thread(self):
+        known = ["Polish the Main Menu", "Polish Main Menu"]
+        for selected, other in (known, known[::-1]):
+            with self.subTest(selected=selected):
+                stop = act(Kind.CONFIRM_STOP, thread=selected)
+                self.assertEqual(check_names(f"Should I stop {other}?", (stop,), known),
+                                 [f"unlisted title: {other}"])
+                self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
+                self.assertEqual(check_names(f"Should I stop {other}?", (stop,), [selected]), [])
+
     def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
         status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])

@@ -456,15 +456,17 @@ def field_names(line: str, acts: Iterable[Act], vocabulary: frozenset[str]) -> l
 
 
 def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) -> list[str]:
-    """Match known titles on token boundaries, giving longer explicit titles precedence."""
+    """Match known titles on token boundaries. Longer explicit titles take precedence, but a spoken variant of a
+    thread title cannot claim another known title."""
     slots = [normalise(value) for act in acts for slot in act.slots.values() for value in _named_values(slot)]
     explicit = {normalise(value) for act in acts for key in ("thread", "project", "available", "candidates", "begun_in")
                 if key in act.slots for value in _named_values(act.slots[key])}
     words = _word_spans(line)
-    explicit.update(" ".join(word for word, _, _ in span) for act in acts if "thread" in act.slots
-                    for value in _named_values(act.slots["thread"])
-                    for span in _matching_spans(words, value, thread=True))
+    variants = {" ".join(word for word, _, _ in span) for act in acts if "thread" in act.slots
+                for value in _named_values(act.slots["thread"])
+                for span in _matching_spans(words, value, thread=True)}
     candidates = {normalise(name): name for name in known_names if name}
+    explicit.update(variants - candidates.keys())
     for name in explicit:
         candidates.setdefault(name, name)
     text = f" {normalise(line)} "
