@@ -176,6 +176,15 @@ class NamesInTheForm(unittest.TestCase):
                 self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
                 self.assertEqual(check_names(f"Should I stop {other}?", (stop,), [selected]), [])
 
+    def test_a_shortened_title_shared_by_two_threads_is_ambiguous(self):
+        selected = "Polish the Main Menu"
+        stop = act(Kind.CONFIRM_STOP, thread=selected)
+        known = [selected, "Polish a Main Menu", "Main Menu"]
+        self.assertEqual(check_names("Should I stop Polish Main Menu?", (stop,), known),
+                         ["ambiguous title: polish main menu"])
+        self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
+        self.assertEqual(check_names("Should I stop Polish Main Menu?", (stop,), [selected, "Main Menu"]), [])
+
     def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
         status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])

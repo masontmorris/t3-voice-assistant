@@ -302,12 +302,16 @@ def _word_spans(text: str) -> list[tuple[str, int, int]]:
 _ARTICLES = {"a", "an", "the"}
 
 
+def _title_words(words: list[str]) -> tuple[str, ...]:
+    return tuple(word for word in words[:-1] if word not in _ARTICLES) + tuple(words[-1:])
+
+
 def _matching_spans(have: list[tuple[str, int, int]], value: str, *, thread: bool = False):
     want = _words(value)
     if not want:
         return
     words = [word for word, _, _ in have]
-    title = [word for word in want[:-1] if word not in _ARTICLES] + want[-1:] if thread else []
+    title = _title_words(want) if thread else ()
     i = 0
     while i < len(words):
         if words[i:i + len(want)] == want:
@@ -462,12 +466,15 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) ->
     explicit = {normalise(value) for act in acts for key in ("thread", "project", "available", "candidates", "begun_in")
                 if key in act.slots for value in _named_values(act.slots[key])}
     words = _word_spans(line)
-    variants = {" ".join(word for word, _, _ in span) for act in acts if "thread" in act.slots
-                for value in _named_values(act.slots["thread"])
-                for span in _matching_spans(words, value, thread=True)}
+    threads = {normalise(value) for act in acts if "thread" in act.slots for value in _named_values(act.slots["thread"])}
+    variants = {" ".join(word for word, _, _ in span) for title in threads
+                for span in _matching_spans(words, title, thread=True)}
     candidates = {normalise(name): name for name in known_names if name}
-    explicit.update(variants - candidates.keys())
-    for name in explicit:
+    title_counts = Counter(_title_words(title.split()) for title in threads | candidates.keys())
+    aliases = variants - candidates.keys() - explicit
+    ambiguous = {alias for alias in aliases if title_counts[_title_words(alias.split())] > 1}
+    explicit.update(aliases - ambiguous)
+    for name in explicit | ambiguous:
         candidates.setdefault(name, name)
     text = f" {normalise(line)} "
     problems = []
@@ -477,7 +484,9 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) ->
         pattern = f" {key} "
         if pattern not in text:
             continue
-        if key not in explicit and not any(pattern in f" {slot} " for slot in slots if slot not in explicit):
+        if key in ambiguous:
+            problems.append(f"ambiguous title: {key}")
+        elif key not in explicit and not any(pattern in f" {slot} " for slot in slots if slot not in explicit):
             problems.append(f"unlisted title: {candidates[key]}")
         while pattern in text:
             text = text.replace(pattern, " " + "_" * len(key) + " ")
