@@ -190,6 +190,13 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
         self.assertIn("unrequested question", check("Can Menu Load? is finished?", [status]))
 
+    def test_title_spans_survive_unicode_lowercase_expansion(self):
+        status = act(Kind.THREAD_STATUS, thread="Can the İstanbul Menu Load?", status="finished")
+        for title in ("Can the İstanbul Menu Load?", "Can İstanbul Menu Load?"):
+            with self.subTest(title=title):
+                self.assertEqual(check(f"{title} is finished.", [status]), [])
+                self.assertIn("unrequested question", check(f"{title} is finished?", [status]))
+
     def test_a_trailing_article_shaped_thread_label_cannot_be_dropped(self):
         stop = act(Kind.CONFIRM_STOP, thread="Plan A")
         for line in ("Should I stop the plan?", "Should I stop Plan B?"):

@@ -287,15 +287,18 @@ _DOTS = ".…"
 
 def _word_spans(text: str) -> list[tuple[str, int, int]]:
     """`_words` with where each word sits in `text`."""
-    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.lower().replace("’", "'").replace("‘", "'"))
-    if len(flat) != len(text):
-        return []
+    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.replace("’", "'").replace("‘", "'"))
+    lowered = flat.lower()
+    offsets = [i for i, char in enumerate(flat) for _ in char.lower()] if len(lowered) != len(flat) else []
     spans = []
-    for match in _TOKEN.finditer(flat):
+    for match in _TOKEN.finditer(lowered):
         word = match.group(0)
         for short, full in _CONTRACTIONS:
             word = word.replace(short, full)
-        spans.extend((part, match.start(), match.end()) for part in word.split())
+        start, end = match.span()
+        if offsets:
+            start, end = offsets[start], offsets[end - 1] + 1
+        spans.extend((part, start, end) for part in word.split())
     return spans
 
 
