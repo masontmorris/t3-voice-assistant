@@ -1379,6 +1379,7 @@ function LiveVoiceConnectionTest(props: {
     timeout: gt(
       "The voice server did not finish the test in time. Check the voice server logs and try again.",
     ),
+    "needs-update": gt("The voice server needs an update to support connection testing."),
     unsupported: gt(
       "This endpoint did not answer the voice connection test. Check the address or update the voice server.",
     ),

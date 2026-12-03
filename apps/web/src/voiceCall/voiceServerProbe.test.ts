@@ -13,7 +13,7 @@ class ProbeSocket {
 
   constructor(
     readonly url: string,
-    readonly requestedProtocol: string,
+    readonly requestedProtocol?: string,
   ) {
     ProbeSocket.current = this;
   }
@@ -40,14 +40,33 @@ describe("voice server connection test", () => {
     expect(socket.close).toHaveBeenCalledOnce();
   });
 
+  it("reports an update is needed if only a connection without the protocol opens", async () => {
+    const { result, socket } = connect();
+    socket.onclose?.({ code: 1006 });
+    const fallback = ProbeSocket.current;
+    expect(fallback).not.toBe(socket);
+    expect(fallback.url).toBe(socket.url);
+    expect(fallback.requestedProtocol).toBeUndefined();
+    fallback.onopen?.();
+    await expect(result).resolves.toBe("needs-update");
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(fallback.send).not.toHaveBeenCalled();
+    expect(fallback.close).toHaveBeenCalledOnce();
+  });
+
   it("reports authentication refusal separately from a failed TLS upgrade", async () => {
     const auth = connect();
     auth.socket.onopen?.();
     auth.socket.onclose?.({ code: 1008 });
     await expect(auth.result).resolves.toBe("auth");
+    expect(ProbeSocket.current).toBe(auth.socket);
 
     const tls = connect("wss://voice.tailnet.ts.net/");
     tls.socket.onclose?.({ code: 1006 });
+    const fallback = ProbeSocket.current;
+    expect(fallback).not.toBe(tls.socket);
+    expect(fallback.url).toBe("wss://voice.tailnet.ts.net/");
+    fallback.onclose?.({ code: 1006 });
     await expect(tls.result).resolves.toBe("tls-or-unreachable");
     expect(tls.socket.send).not.toHaveBeenCalled();
   });

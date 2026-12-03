@@ -10,6 +10,7 @@ export type VoiceProbeResult =
   | "unreachable"
   | "tls-or-unreachable"
   | "timeout"
+  | "needs-update"
   | "unsupported";
 
 export function probeVoiceServer(input: {
@@ -19,32 +20,53 @@ export function probeVoiceServer(input: {
 }): Promise<VoiceProbeResult> {
   const unreachable = input.url.startsWith("wss:") ? "tls-or-unreachable" : "unreachable";
   return new Promise((resolve) => {
-    let socket: WebSocket;
-    try {
-      socket = new WebSocket(input.url, PROTOCOL);
-    } catch {
-      resolve(unreachable);
-      return;
-    }
-    let opened = false;
+    let socket: WebSocket | null = null;
     const finish = (result: VoiceProbeResult) => {
       clearTimeout(timeout);
-      socket.onopen = socket.onclose = socket.onmessage = null;
-      socket.close();
+      if (socket) {
+        socket.onopen = socket.onclose = socket.onmessage = null;
+        socket.close();
+      }
       resolve(result);
     };
     const timeout = setTimeout(() => finish("timeout"), 10_000);
-    socket.onopen = () => {
-      opened = true;
-      if (socket.protocol !== PROTOCOL) {
-        finish("unsupported");
+    const retryWithoutProtocol = () => {
+      try {
+        socket = new WebSocket(input.url);
+      } catch {
+        finish(unreachable);
         return;
       }
-      socket.send(`auth ${input.secret}`);
-      socket.send(JSON.stringify({ environment: input.environmentId }));
+      socket.onopen = () => finish("needs-update");
+      socket.onclose = () => finish(unreachable);
     };
-    socket.onclose = ({ code }) => finish(code === 1008 && opened ? "auth" : unreachable);
-    socket.onmessage = ({ data }: MessageEvent<unknown>) => {
+    let probe: WebSocket;
+    try {
+      probe = new WebSocket(input.url, PROTOCOL);
+    } catch {
+      retryWithoutProtocol();
+      return;
+    }
+    socket = probe;
+    let opened = false;
+    probe.onopen = () => {
+      opened = true;
+      if (probe.protocol !== PROTOCOL) {
+        finish("needs-update");
+        return;
+      }
+      probe.send(`auth ${input.secret}`);
+      probe.send(JSON.stringify({ environment: input.environmentId }));
+    };
+    probe.onclose = ({ code }) => {
+      if (opened) {
+        finish(code === 1008 ? "auth" : unreachable);
+      } else {
+        probe.onopen = probe.onclose = probe.onmessage = null;
+        retryWithoutProtocol();
+      }
+    };
+    probe.onmessage = ({ data }: MessageEvent<unknown>) => {
       try {
         const message: unknown = typeof data === "string" ? JSON.parse(data) : null;
         if (

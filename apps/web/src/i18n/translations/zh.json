@@ -12876,6 +12876,7 @@
   "d11aae556a6ce9cc": "Could not connect to the voice server. Verify its address and that it allows this app's origin.",
   "fd778b970e78679d": "Could not establish a secure connection. Check that the server is reachable, the TLS certificate is valid, and this app's origin is allowed.",
   "9986485fc89431c5": "The voice server did not finish the test in time. Check the voice server logs and try again.",
+  "87e7af1e8a676a0e": "语音服务器需要更新才能测试连接。",
   "bc2fcfd06572c86e": "This endpoint did not answer the voice connection test. Check the address or update the voice server.",
   "4b54ad8f475b5393": "The voice server is running without T3 integration. Start it using the live voice quickstart.",
   "74071049946ef332": "A voice model is not ready. Check the voice server logs and restart it.",
