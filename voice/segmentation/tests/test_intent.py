@@ -3,7 +3,7 @@
 import unittest
 
 from voice.segmentation.contract import Intent, UtteranceIntent
-from voice.segmentation.intent import asks_about_call, utterance_intent
+from voice.segmentation.intent import asks_about_call, only_thanks, utterance_intent
 
 REQUEST, CORRECTION, CHITCHAT = Intent.REQUEST, Intent.CORRECTION, Intent.CHITCHAT
 CASES = [
@@ -53,6 +53,14 @@ CASES = [
 
 
 class UtteranceIntentTest(unittest.TestCase):
+    def test_only_thanks_matches_the_whole_utterance(self):
+        for text in ("Thanks!", "Okay, thanks.", "Well, thank you very much."):
+            with self.subTest(text=text):
+                self.assertTrue(only_thanks(text))
+        for text in ("", "No thanks.", "Thanks, show me the status.", "What did you say?", "Please do it."):
+            with self.subTest(text=text):
+                self.assertFalse(only_thanks(text))
+
     def test_each_case(self):
         for said, intent, replacement in CASES:
             with self.subTest(said=said):

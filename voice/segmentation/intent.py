@@ -42,6 +42,8 @@ ASKS = re.compile(r"\b(?:what|what's|whats|how|when|where|who|which|why|is|are|w
                   r"|let's|i want|i need|i'd like)\b", re.IGNORECASE)
 CHAT_WORDS = frozenset("thanks thank you ok okay cool great nice awesome perfect got it sounds good alright all right "
                        "hello hi hey bye goodbye yes yeah yep sure wow so much very that's that is lovely".split())
+THANKS = re.compile(r"(?:(?:ok(?:ay)?|alright|all right)[\s,.!]+)?"
+                    r"(?:thanks|thank\s+you)(?:\s+(?:so|very)\s+much)?", re.IGNORECASE)
 MAX_REPLACEMENT_WORDS = 5
 CONVERSATION = re.compile(
     r"(?:hey[\s,]+)*(?:can|could) you hear me|"
@@ -84,6 +86,10 @@ def asks_about_call(text):
     """Whether the utterance asks about a turn of this call, so it is answered from the call and runs no task."""
     said = _clean(text or "")
     return bool(CONVERSATION.fullmatch(said) or CALL_HISTORY.search(said))
+
+
+def only_thanks(text: str) -> bool:
+    return bool(THANKS.fullmatch(_clean(text)))
 
 
 def utterance_intent(text):
