@@ -18,8 +18,10 @@ import numpy as np
 import soundfile as sf
 import websockets
 
+from voice.llama_server import llama_server_path
+
 VOICE_HOME = Path(os.environ.get("VOICE_HOME", Path.home() / "voice"))
-SERVER = VOICE_HOME / "llamacpp" / "bin" / "llama-server.exe"
+SERVER = llama_server_path(VOICE_HOME)
 GGUF = VOICE_HOME / "gguf"
 MODEL_RATE = 16_000
 

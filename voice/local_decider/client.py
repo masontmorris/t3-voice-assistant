@@ -18,8 +18,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from voice.llama_server import llama_server_path
+
 VOICE_HOME = Path(os.environ.get("VOICE_HOME", Path.home() / "voice"))
-SERVER = VOICE_HOME / "llamacpp" / "bin" / "llama-server.exe"
+SERVER = llama_server_path(VOICE_HOME)
 MODEL = VOICE_HOME / "gguf" / "d1-2B-Q4_K_M.gguf"
 DEFAULT_PORT = 8096
 # The Linux CUDA build of mistral.rs lives in WSL, since only its Linux release ships CUDA. serve-d1.sh reads PORT and

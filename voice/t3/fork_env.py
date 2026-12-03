@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -38,6 +39,7 @@ SERVER_READY_TIMEOUT_S = 240
 SERVER_POLL_INTERVAL_S = 2
 DOWN_TIMEOUT_S = 30
 DOWN_POLL_INTERVAL_S = 1
+KILL_TIMEOUT_S = 3
 PAIR_ATTEMPTS = 3
 PAIR_RETRY_DELAY_S = 2
 
@@ -121,10 +123,10 @@ def read_pid(paths: EnvPaths) -> int | None:
 
 
 def pid_alive(pid: int) -> bool:
-    """True when a process with this pid exists. Never raises.
+    """True when a process with this pid is still running. Never raises.
 
     Signal 0 is invalid on Windows, so os.kill cannot probe there. The task
-    list owns the answer on Windows, and signal 0 owns it elsewhere.
+    list owns the answer on Windows. Elsewhere signal 0 also sees zombies.
     """
     if os.name == "nt":
         return _tasklist_has_pid(pid)
@@ -136,7 +138,13 @@ def pid_alive(pid: int) -> bool:
         return True
     except OSError:
         return False
-    return True
+    try:
+        status = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return not status.stdout.lstrip().startswith("Z")
 
 
 def _tasklist_has_pid(pid: int) -> bool:
@@ -708,7 +716,9 @@ def wait_ready(
 
 
 def kill_tree(pid: int) -> subprocess.CompletedProcess[str]:
-    """Stop the spawned server and its process tree. Returns the taskkill result."""
+    """Stop the spawned server and its process tree."""
+    if os.name != "nt":
+        return kill_posix_tree(pid)
     try:
         return subprocess.run(
             ["taskkill", "/PID", str(pid), "/T", "/F"],
@@ -718,6 +728,44 @@ def kill_tree(pid: int) -> subprocess.CompletedProcess[str]:
         )
     except OSError as exc:
         return subprocess.CompletedProcess(args=["taskkill"], returncode=1, stdout="", stderr=str(exc))
+
+
+def kill_posix_tree(pid: int) -> subprocess.CompletedProcess[str]:
+    command = ["ps", "-eo", "pid=,ppid="]
+    try:
+        processes = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        if processes.returncode:
+            return processes
+        children: dict[int, list[int]] = {}
+        for line in processes.stdout.splitlines():
+            child, parent = map(int, line.split())
+            children.setdefault(parent, []).append(child)
+        targets = [pid]
+        for target in targets:
+            targets.extend(children.get(target, ()))
+        for stop_signal, timeout in ((signal.SIGTERM, DOWN_TIMEOUT_S), (signal.SIGKILL, KILL_TIMEOUT_S)):
+            signalled = []
+            for target in targets:
+                try:
+                    os.kill(target, stop_signal)
+                except ProcessLookupError:
+                    continue
+                except PermissionError:
+                    pass
+                signalled.append(target)
+            deadline = time.monotonic() + timeout
+            while True:
+                targets = [target for target in signalled if pid_alive(target)]
+                if not targets:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                signalled = targets
+                time.sleep(min(remaining, DOWN_POLL_INTERVAL_S))
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return subprocess.CompletedProcess(command, 1, "", str(exc))
+    return subprocess.CompletedProcess(command, 1, "", "process tree did not exit")
 
 
 def restrict_file(path: Path) -> bool:
@@ -838,7 +886,7 @@ def cmd_down(paths: EnvPaths) -> int:
     done = kill_tree(pid)
     if done.returncode != 0:
         print(
-            f"fork_env: taskkill failed for pid {pid} (exit {done.returncode}), "
+            f"fork_env: could not stop pid {pid} (exit {done.returncode}), "
             "keeping the pid file",
             file=sys.stderr,
         )
