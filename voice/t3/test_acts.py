@@ -200,6 +200,30 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check_names(f'before "check {project} and Settings" after', (tell,), known,
                                      other_names=[project]), [])
 
+    def test_title_and_message_positions_in_realistic_drafts(self):
+        title = "Polish the Main Menu"
+        short = "Polish Main Menu"
+        known = [title, "Polish the Main", "Main Menu", "Menu", "Plan A"]
+        for chosen, line, names, form_problems, name_problems in (
+            (act(Kind.CONFIRM_STOP, thread=title), f"Should I stop {title}?", known, [], []),
+            (act(Kind.CONFIRM_STOP, thread="Plan A"), "Should I stop Plan A?", known, [], []),
+            (act(Kind.THREAD_STATUS, thread=title, status="finished"), f"{short} is finished.", known, [], []),
+            (act(Kind.CONFIRM_STOP, thread=title), f"Should I stop {short}?", [*known, short], [],
+             [f"unlisted title: {short}"]),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f'Should I tell {title}, "Menu"?', known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f"Should I send ‘Menu’ to {title}?", known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f"Should I tell {title} to Menu?", known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message=short), f'Should I tell {short}, "{short}"?',
+             known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message=title), f'Should I send "{title}"?',
+             known, [f"confirm_tell thread missing: {title}"], []),
+            (act(Kind.CONFIRM_TELL, on_call=True, message="Menu"), 'Should I send "Menu" to this thread?',
+             known, [], []),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check(line, [chosen]), form_problems)
+                self.assertEqual(check_names(line, (chosen,), names, other_names=[title, short]), name_problems)
+
     def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
         status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
