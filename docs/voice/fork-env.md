@@ -1,6 +1,6 @@
 # Fork environment
 
-One command brings the fork's separate T3 environment up, and one takes it down. The tool is `voice/t3/fork_env.py`, standard library only. It is Windows-only: process checks use Get-CimInstance and taskkill, and secret files use icacls.
+One command brings the fork's separate T3 environment up, and one takes it down. The tool is `voice/t3/fork_env.py`, standard library only. It handles processes and secret files on Linux and Windows. For the supported Linux voice host and first-call instructions, see the [live voice quickstart](../user/live-voice-quickstart.md).
 
 ## Why a separate environment
 
@@ -35,7 +35,7 @@ A voice launch runs on the sandbox project's default model. Setup gives a new ho
 
 ## Safety
 
-Before `down` kills anything, before `up` reports already up, and before `token` refuses, the tool confirms the recorded pid is the server it started. It compares the live process creation time against the stamp in `fork-env.json` and checks the command line for `--home-dir` and this home. A pid that fails either check is stale: the file is cleared and the environment reads as down, so a recycled pid can never be killed. Down then checks the taskkill exit code and clears the pid file only after the pid is gone and the port is free. Any other outcome keeps the file and reports the failure.
+Before `down` kills anything, before `up` reports already up, and before `token` refuses, the tool confirms the recorded pid is the server it started. It compares the live process creation time against the stamp in `fork-env.json` and checks the command line for `--home-dir` and this home. A pid that fails either check is stale: the file is cleared and the environment reads as down, so a recycled pid can never be killed. Down clears the pid file only after the process tree stops and the port is free. Any other outcome keeps the file and reports the failure.
 
 ## Secrets
 

@@ -39,6 +39,9 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 
 ## Install
 
+For live voice calls in this fork, start with the [live voice quickstart](docs/user/live-voice-quickstart.md).
+It installs and connects a separate Linux/NVIDIA voice server; the upstream T3 Code downloads below do not include this fork's live-call feature.
+
 ### Desktop app
 
 [Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:

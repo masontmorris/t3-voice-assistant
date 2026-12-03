@@ -54,8 +54,12 @@ class Server:
         self.log = open(self.log_path, "w")
         started = time.perf_counter()
         self.proc = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT)
-        self.log_path.with_suffix(".pid").write_text(str(self.proc.pid))
-        self._wait_healthy()
+        try:
+            self.log_path.with_suffix(".pid").write_text(str(self.proc.pid))
+            self._wait_healthy()
+        except BaseException:
+            self.__exit__()
+            raise
         self.startup_s = time.perf_counter() - started
         return self
 

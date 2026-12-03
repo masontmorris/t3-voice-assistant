@@ -123,6 +123,7 @@ from datetime import datetime, timezone
 from functools import partial
 from http import HTTPStatus
 from pathlib import Path
+from urllib.request import urlopen
 from urllib.parse import urlsplit
 
 from websockets.asyncio.server import serve
@@ -170,6 +171,7 @@ WEB_FILES = {
 # A browser cannot set X-Voice-Secret on its WebSocket handshake, so the page sends `auth {secret}` as its first
 # text frame instead. The frame must arrive within this long after the socket opens, before any audio.
 AUTH_TIMEOUT_S = 5.0
+PROBE_PROTOCOL = "voice-probe.v1"
 CLOSE_NO_THREAD, CLOSE_OTHER_ENVIRONMENT, CLOSE_ARCHIVED, CLOSE_NO_T3 = 4404, 4409, 4410, 4501
 # How long a call's transcript may take to reach T3 after the call ended. A guess: a seam write is a local round trip,
 # so this only bounds a stalled seam, which must not hold a stopping server.
@@ -387,6 +389,34 @@ def authorize(secret, web_dir=WEB_DIR, origins=()):
             return connection.respond(HTTPStatus.UNAUTHORIZED, "bad or missing secret\n")
         return None
     return check
+
+
+def select_protocol(_connection, offered):
+    return PROBE_PROTOCOL if PROBE_PROTOCOL in offered else None
+
+
+async def browser_auth(ws, secret):
+    try:
+        first = await asyncio.wait_for(ws.recv(), AUTH_TIMEOUT_S)
+    except TimeoutError:
+        await ws.close(1008, "auth did not arrive in time")
+        return False
+    except ConnectionClosed:
+        return False
+    if not (isinstance(first, str) and first.startswith("auth ")
+            and hmac.compare_digest(first[5:].encode(), secret.encode())):
+        print(f"refused a browser connection from {ws.remote_address[0]}: bad or missing auth", flush=True)
+        await ws.close(1008, "bad or missing auth")
+        return False
+    return True
+
+
+def healthy(port, host="127.0.0.1"):
+    try:
+        with urlopen(f"http://{host}:{port}/health", timeout=2) as response:
+            return response.status == HTTPStatus.OK
+    except OSError:
+        return False
 
 
 def load_persona(path, default=PERSONA):
@@ -647,24 +677,6 @@ class Conversation:
                 sender.cancel()
                 await asyncio.gather(sender, return_exceptions=True)
                 await self.finish_recording()
-
-    async def browser_auth(self):
-        """The page's first text frame carries the secret, since a browser cannot set the header. It must arrive
-        before any audio and within AUTH_TIMEOUT_S, and the secret is never logged."""
-        try:
-            first = await asyncio.wait_for(self.ws.recv(), AUTH_TIMEOUT_S)
-        except TimeoutError:
-            await self.ws.close(1008, "auth did not arrive in time")
-            return False
-        except ConnectionClosed:
-            return False
-        if not (isinstance(first, str) and first.startswith("auth ")
-                and hmac.compare_digest(first[5:].encode(), self.secret.encode())):
-            print(f"refused a browser connection from {self.ws.remote_address[0]}: bad or missing auth",
-                  flush=True)
-            await self.ws.close(1008, "bad or missing auth")
-            return False
-        return True
 
     def start_recording(self, hello):
         """The page asks for a recording of the call in its hello; a native client does not, and records itself."""
@@ -1384,13 +1396,15 @@ class Conversation:
 
 
 class Live:
-    def __init__(self, args, url, decider, tools, out, decider_lock=None, eou=None, *, secret, claims=None):
+    def __init__(self, args, url, decider, tools, out, decider_lock=None, eou=None, *, secret, claims=None,
+                 backend_ready=lambda: False):
         self.args, self.url, self.decider, self.tools = args, url, decider, tools
         self.out = out if getattr(args, "evidence", False) else None
         self.task_service = self.t3 = None
         self.claims = claims
         self.news = asyncio.Event()
         self.secret = secret
+        self.backend_ready = backend_ready
         self.eou = eou
         # With an audio decider the endpointer also names the points of silence at which the turn may end.
         check_ms = eou.policy.check_ms if eou is not None else ()
@@ -1440,13 +1454,37 @@ class Live:
         header = ws.request.headers.get(HEADER, "") if ws.request is not None else ""
         return bool(header) and hmac.compare_digest(header.encode(), self.secret.encode())
 
+    async def probe(self, ws):
+        try:
+            raw = await asyncio.wait_for(ws.recv(), AUTH_TIMEOUT_S)
+            message = json.loads(raw) if isinstance(raw, str) else None
+        except (TimeoutError, json.JSONDecodeError):
+            message = None
+        except ConnectionClosed:
+            return
+        environment = message.get("environment") if isinstance(message, dict) else None
+        if not isinstance(environment, str) or not environment:
+            await ws.close(1008, "expected T3 environment")
+            return
+        if self.t3 is None:
+            status = "no-t3"
+        elif not await asyncio.to_thread(self.backend_ready):
+            status = "backend-down"
+        else:
+            match = await asyncio.to_thread(self.t3.serves, environment, time.monotonic())
+            status = "ready" if match is True else "other-environment" if match is False else "t3-down"
+        await ws.send(json.dumps({"type": "voice-probe", "status": status}))
+
     async def handler(self, ws):
-        conversation = Conversation(self, ws, self.secret)
-        if not self.header_authed(ws) and not await conversation.browser_auth():
+        if not self.header_authed(ws) and not await browser_auth(ws, self.secret):
+            return
+        if ws.subprotocol == PROBE_PROTOCOL:
+            await self.probe(ws)
             return
         if self.active is not None:
             await ws.close(1013, "another client is connected")
             return
+        conversation = Conversation(self, ws, self.secret)
         self.active = conversation
         if self.t3 is not None:
             await asyncio.to_thread(self.t3.begin_call)
@@ -1567,15 +1605,21 @@ async def main_async(args):
         # A free reply is checked against T3 by the summary gate's d1-2B, on a connection of its own.
         claims = SpeechDecider(D1Client(gate, timeout_s=CLAIM_TIMEOUT_S)) if gate and t3 is not None else None
         print(f"reply check {'local' if claims else 'T3 decider' if t3 is not None else 'off (no T3)'}", flush=True)
+        def backend_ready():
+            return healthy(args.lfm_port) and (
+                args.decider != "d1" or healthy(decider.port, decider.host)
+            )
+
         live = Live(args, url, decider, tools, out, cloud_lock,
-                    eou=eou, secret=secret, claims=claims)
+                    eou=eou, secret=secret, claims=claims, backend_ready=backend_ready)
         live.news = news
         if t3 is not None:
             live.t3, live.task_service = t3, partial(T3TaskService, t3=t3)
         watcher = asyncio.create_task(watch_lag())
         stack.callback(watcher.cancel)
         async with serve(live.handler, host, args.port,
-                         process_request=authorize(secret, origins=tuple(getattr(args, "allow_origin", ()))), max_size=2 ** 20):
+                         process_request=authorize(secret, origins=tuple(getattr(args, "allow_origin", ()))),
+                         subprotocols=[PROBE_PROTOCOL], select_subprotocol=select_protocol, max_size=2 ** 20):
             _, prompt_source = load_persona(args.prompt)
             print(f"llama-server pid {server.proc.pid} healthy after {server.startup_s:.1f} s", flush=True)
             print(f"live server on ws://{host}:{args.port}, prompt: {prompt_source}, records: {out or 'off'}", flush=True)
