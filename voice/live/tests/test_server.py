@@ -1396,6 +1396,26 @@ class BindTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Voice secret file is empty"):
                 server.shared_secret(path)
 
+    def test_secret_creation_can_be_retried_after_a_permission_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            windows = os.name == "nt"
+            name = "_restrict_windows_secret_path" if windows else "_restrict_posix_secret_path"
+            restrict = getattr(server, name)
+
+            def fail_for_secret(*args, **kwargs):
+                if args[0 if windows else 1] == path:
+                    raise PermissionError("could not restrict the secret")
+                return restrict(*args, **kwargs)
+
+            with mock.patch.object(server, name, side_effect=fail_for_secret):
+                with self.assertRaisesRegex(PermissionError, "could not restrict the secret"):
+                    server.shared_secret(path)
+
+            self.assertFalse(path.exists())
+            self.assertEqual(len(server.shared_secret(path)), 64)
+            self.assert_secret_is_private(path)
+
     def test_secret_storage_owned_by_another_user_is_rejected(self):
         if os.name == "posix":
             with tempfile.TemporaryDirectory() as tmp:

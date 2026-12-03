@@ -258,10 +258,14 @@ def shared_secret(path=SECRET_FILE):
             _restrict_windows_secret_path(path)
             with path.open(encoding="utf-8") as handle:
                 return _read_secret(handle)
-        with handle:
-            _restrict_windows_secret_path(path)
-            secret = secrets.token_hex(32)
-            handle.write(secret)
+        try:
+            with handle:
+                _restrict_windows_secret_path(path)
+                secret = secrets.token_hex(32)
+                handle.write(secret)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
         return secret
 
     directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -274,10 +278,17 @@ def shared_secret(path=SECRET_FILE):
             with os.fdopen(fd, encoding="utf-8") as handle:
                 _restrict_posix_secret_path(fd, path, 0o600, stat.S_ISREG)
                 return _read_secret(handle)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            _restrict_posix_secret_path(fd, path, 0o600, stat.S_ISREG)
-            secret = secrets.token_hex(32)
-            handle.write(secret)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                _restrict_posix_secret_path(fd, path, 0o600, stat.S_ISREG)
+                secret = secrets.token_hex(32)
+                handle.write(secret)
+        except BaseException:
+            try:
+                os.unlink(path.name, dir_fd=directory)
+            except FileNotFoundError:
+                pass
+            raise
         return secret
     finally:
         os.close(directory)
