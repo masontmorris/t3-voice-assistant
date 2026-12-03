@@ -1385,8 +1385,26 @@ class BindTest(unittest.TestCase):
             else:
                 path.parent.chmod(0o755)
                 path.chmod(0o644)
-            self.assertTrue(server.shared_secret(path) == "a" * 64)
+            self.assertEqual(server.shared_secret(path), "a" * 64)
             self.assert_secret_is_private(path)
+
+    def test_empty_secret_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            path.parent.mkdir()
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "Voice secret file is empty"):
+                server.shared_secret(path)
+
+    def test_secret_storage_owned_by_another_user_is_rejected(self):
+        if os.name == "posix":
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "live" / "secret"
+                path.parent.mkdir()
+                with mock.patch.object(os, "geteuid", return_value=os.geteuid() + 1):
+                    with self.assertRaises(PermissionError):
+                        server.shared_secret(path)
+                self.assertFalse(path.exists())
 
     def test_the_prompt_file_replaces_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:

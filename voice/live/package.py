@@ -29,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", type=int, default=8770)
     args = parser.parse_args()
+    secret = shared_secret()
     dist = LIVE_HOME / "dist"
     dist.mkdir(parents=True, exist_ok=True)
     path = dist / "voice-live-client.zip"
@@ -37,7 +38,7 @@ def main():
         for name in FILES:
             zf.write(HERE / name, name)
         zf.writestr("config.json", json.dumps(config, indent=1) + "\n")
-        zf.writestr("secret", shared_secret() + "\n")
+        zf.writestr("secret", secret + "\n")
     print(path)
     print("sha256", hashlib.sha256(path.read_bytes()).hexdigest())
 
