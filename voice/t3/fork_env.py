@@ -39,6 +39,7 @@ SERVER_READY_TIMEOUT_S = 240
 SERVER_POLL_INTERVAL_S = 2
 DOWN_TIMEOUT_S = 30
 DOWN_POLL_INTERVAL_S = 1
+KILL_TIMEOUT_S = 3
 PAIR_ATTEMPTS = 3
 PAIR_RETRY_DELAY_S = 2
 
@@ -740,22 +741,31 @@ def kill_posix_tree(pid: int) -> subprocess.CompletedProcess[str]:
             child, parent = map(int, line.split())
             children.setdefault(parent, []).append(child)
         targets = [pid]
-        signalled = []
         for target in targets:
             targets.extend(children.get(target, ()))
-            try:
-                os.kill(target, signal.SIGTERM)
-            except ProcessLookupError:
-                continue
-            signalled.append(target)
-        deadline = time.monotonic() + DOWN_TIMEOUT_S
-        while any(pid_alive(target) for target in signalled):
-            if time.monotonic() >= deadline:
-                return subprocess.CompletedProcess(command, 1, "", "process tree did not exit")
-            time.sleep(DOWN_POLL_INTERVAL_S)
+        for stop_signal, timeout in ((signal.SIGTERM, DOWN_TIMEOUT_S), (signal.SIGKILL, KILL_TIMEOUT_S)):
+            signalled = []
+            for target in targets:
+                try:
+                    os.kill(target, stop_signal)
+                except ProcessLookupError:
+                    continue
+                except PermissionError:
+                    pass
+                signalled.append(target)
+            deadline = time.monotonic() + timeout
+            while True:
+                targets = [target for target in signalled if pid_alive(target)]
+                if not targets:
+                    return subprocess.CompletedProcess(command, 0, "", "")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                signalled = targets
+                time.sleep(min(remaining, DOWN_POLL_INTERVAL_S))
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         return subprocess.CompletedProcess(command, 1, "", str(exc))
-    return subprocess.CompletedProcess(command, 0, "", "")
+    return subprocess.CompletedProcess(command, 1, "", "process tree did not exit")
 
 
 def restrict_file(path: Path) -> bool:

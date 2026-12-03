@@ -188,8 +188,25 @@ class PosixKillTest(unittest.TestCase):
             mock.patch.object(fork_env.os, "kill"),
             mock.patch.object(fork_env, "pid_alive", side_effect=lambda pid: pid == 13),
             mock.patch.object(fork_env, "DOWN_TIMEOUT_S", 0),
+            mock.patch.object(fork_env, "KILL_TIMEOUT_S", 0),
         ):
             self.assertEqual(fork_env.kill_posix_tree(12).returncode, 1)
+
+    def test_force_kills_only_descendants_that_survive_termination(self):
+        processes = subprocess.CompletedProcess([], 0, "12 1\n13 12\n14 13\n15 1\n")
+        with (
+            mock.patch.object(fork_env.subprocess, "run", return_value=processes),
+            mock.patch.object(fork_env.os, "kill") as kill,
+            mock.patch.object(fork_env, "pid_alive", side_effect=[False, True, True, False, True, False]),
+            mock.patch.object(fork_env, "DOWN_TIMEOUT_S", 0),
+            mock.patch.object(fork_env.time, "sleep") as pause,
+        ):
+            self.assertEqual(fork_env.kill_posix_tree(12).returncode, 0)
+        self.assertEqual(kill.call_args_list, [
+            *[mock.call(pid, signal.SIGTERM) for pid in (12, 13, 14)],
+            *[mock.call(pid, signal.SIGKILL) for pid in (13, 14)],
+        ])
+        pause.assert_called_once()
 
     def test_does_not_signal_anything_when_it_cannot_list_the_processes(self):
         processes = subprocess.CompletedProcess([], 1, "", "ps failed")
