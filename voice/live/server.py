@@ -1186,6 +1186,9 @@ class Conversation:
         self.write_record(turn, record)
         if turn.barge_in is not None and not turn.barge_in.heard.done():
             turn.barge_in.heard.add_done_callback(lambda _: self.write_record(turn, record))
+        if (not turn.muted and turn.first_audio is None
+                and any(r.get("generation_failed") for r in record.get("replies", []))):
+            failure = failure or "turn_failed"
         replies = [r for r in record.get("replies", []) if r.get("text") and r.get("delivery", "sent") == "sent"]
         done = {"type": "turn_done", "turn": turn.n, "transcript": record.get("final_transcript"),
                 "replies": [r.get("text") for r in replies],

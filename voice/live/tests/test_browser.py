@@ -23,8 +23,9 @@ from voice.live import server
 from voice.live.tests import test_server
 from voice.live.tests.test_endpoint import noise, tone
 from voice.live.tests.test_t3_tasks import tasks_over
-from voice.t3 import lifecycle as L
+from voice.prototype.run import reply_summary
 from voice.t3 import fakes as F
+from voice.t3 import lifecycle as L
 from voice.t3 import types as T
 from voice.t3.journal import Status
 from voice.live.t3_tasks import Question
@@ -316,6 +317,30 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
                 await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
                 done = await self.until(ws, "turn_done", [])
         self.assertEqual(done["error"], "turn_failed")
+
+    async def test_an_upstream_reply_failure_is_visible_only_when_no_fallback_plays(self):
+        for event in ({"type": "error", "error": {"type": "private_model_error"}},
+                      {"type": "response.done", "response": {"status": "failed"}}):
+            for fallback in (False, True):
+                with self.subTest(event=event["type"], fallback=fallback):
+                    async def reply(source, *_args, voice, speak, **_kwargs):
+                        await source.stream(test_server.FakeSession(), test_server.FakeSession())
+                        session = SimpleNamespace(events=[{**event, "_t": 1.0}], audio=[])
+                        failed, _ = reply_summary(session, 0, 0.0, test_server.OUT_RATE)
+                        if fallback:
+                            speak("A fallback", bytes(960), True)
+                        return {"replies": [failed]}
+
+                    with mock.patch.object(server, "run_clip", reply):
+                        async with await self.browser() as ws:
+                            await ws.send(f"auth {test_server.SECRET}")
+                            await ws.send(json.dumps({"type": "hello", "mode": "vad"}))
+                            await self.until(ws, "ready", [])
+                            await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+                            frames = []
+                            done = await self.until(ws, "turn_done", frames)
+                    self.assertEqual("audio" in frames, fallback)
+                    self.assertEqual(done["error"], None if fallback else "turn_failed")
 
     async def test_a_refused_save_reports_failure_without_words(self):
         seam = F.FakeSeam(read=F.state(thread="t5")).answer("record_call", F.refusal("not_found"))
