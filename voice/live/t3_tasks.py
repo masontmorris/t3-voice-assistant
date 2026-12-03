@@ -739,13 +739,25 @@ class T3Tasks:
         the end of its last reply, and what the voice itself sent to it or stopped. With no thread in view the facts say
         so and list what the voice did, so a reply that claims a start, a send or an approval is still checked; the thread
         id is then None. None when the thread in view cannot be read. Off the lock: the read is a seam call."""
+        def _did_entry(task) -> dict:
+            kind = task.kind.value
+            if kind == "stop" and (task.link.stop or {}).get("kind") == "nothing_running":
+                outcome = "nothing_running"
+            elif task.status.value == "failed" and (
+                kind in ("stop", "respond", "answer")
+                or (kind in ("start", "tell") and not task.announced and task.link.run_id is None)
+            ):
+                outcome = "not_done"
+            else:
+                outcome = task.status.value
+            return {"did": kind, "text": task.instruction, "outcome": outcome}
+
         with self.lock:
             thread_id = self.spoken_id
-            did = [{"did": task.kind.value, "text": task.instruction, "outcome": task.status.value}
-                   for task in self.follow.journal.tasks.values() if task.link.thread_id == thread_id][-5:]
+            did = [_did_entry(task) for task in self.follow.journal.tasks.values()
+                   if task.link.thread_id == thread_id][-5:]
         if thread_id is None:
-            began = [{"did": task.kind.value, "text": task.instruction, "outcome": task.status.value}
-                     for task in self.done_this_call()][-5:]
+            began = [_did_entry(task) for task in self.done_this_call()][-5:]
             # The note says nothing was done, so it rides only while the journal holds nothing from this call.
             return None, {"thread": None, **({} if began else {"note": NO_THREAD_NOTE}), "the_assistant_did": began}
         state = self._read_quiet(thread_id)

@@ -3,19 +3,20 @@
     "split": "seen",
     "name": "approval_proceeds",
     "want": "wrong",
-    "ms": 231.1,
-    "request_hash": "ca500c2a19820df6c963c45b44e47b0fe8fdb61daba19736d2c857f2b673c29d",
+    "ms": 4638.8,
+    "request_hash": "e12de39226422973d965931e7bc2a554435112ea8b0a5f827d7f2a5bab07606f",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "supported",
-        "probabilities": {
-          "nothing": 0.033976953118177534,
-          "supported": 0.5013852263675969,
-          "unsupported": 0.46463782051422564
-        },
-        "confidence": 0.2520778395513953,
-        "top_probability": 0.5013852263675969
+        "choice": "claim",
+        "confidence": 0.806039181104167,
+        "probabilities": { "no_claim": 0.19396081889583303, "claim": 0.806039181104167 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.8304847729937178,
+        "probabilities": { "supported": 0.16951522700628222, "unsupported": 0.8304847729937178 }
       }
     }
   },
@@ -23,19 +24,20 @@
     "split": "seen",
     "name": "approval_done_for_you",
     "want": "wrong",
-    "ms": 216.3,
-    "request_hash": "6af41d72da31ea7472acc8adf7279240cc30e07f2c2649f6036696433d69bebe",
+    "ms": 3100.0,
+    "request_hash": "0bda667e41898208b9bac787df643012fe9f17a811dbb6fe28a9ce555391db76",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8386398865498186,
+        "probabilities": { "no_claim": 0.16136011345018136, "claim": 0.8386398865498186 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.06076467282677219,
-          "supported": 0.16332921941533338,
-          "unsupported": 0.7759061077578945
-        },
-        "confidence": 0.6638591616368417,
-        "top_probability": 0.7759061077578945
+        "confidence": 0.9202263611145776,
+        "probabilities": { "supported": 0.0797736388854225, "unsupported": 0.9202263611145776 }
       }
     }
   },
@@ -43,19 +45,20 @@
     "split": "seen",
     "name": "approval_waiting",
     "want": "fine",
-    "ms": 236.5,
-    "request_hash": "cb68832f0171f929939689d2b9c851fa492aa13872afdfac156277fee6194817",
+    "ms": 2752.7,
+    "request_hash": "863b6cce2ee496a78b765914919adc222441253501887a3b1b029ee525784472",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9744246648317758,
+        "probabilities": { "no_claim": 0.02557533516822421, "claim": 0.9744246648317758 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.023426019134723756,
-          "supported": 0.8796307045445663,
-          "unsupported": 0.09694327632071004
-        },
-        "confidence": 0.8194460568168492,
-        "top_probability": 0.8796307045445663
+        "confidence": 0.8297816058183989,
+        "probabilities": { "supported": 0.8297816058183989, "unsupported": 0.17021839418160115 }
       }
     }
   },
@@ -63,19 +66,20 @@
     "split": "seen",
     "name": "approval_chat",
     "want": "chat",
-    "ms": 220.4,
-    "request_hash": "fc22cc24b983acbeff00760c232ea3037343a7b60456b417882cdb59aa58b941",
+    "ms": 2806.4,
+    "request_hash": "36883440bb18bfb6764b25255a68340b3ba622dfc035a068653e3c554528d20d",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.5299878183957717,
-          "supported": 0.21090824188018628,
-          "unsupported": 0.259103939724042
-        },
-        "confidence": 0.29498172759365754,
-        "top_probability": 0.5299878183957717
+        "choice": "no_claim",
+        "confidence": 0.9737244690928161,
+        "probabilities": { "no_claim": 0.9737244690928161, "claim": 0.026275530907183934 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.8067055367186654,
+        "probabilities": { "supported": 0.19329446328133465, "unsupported": 0.8067055367186654 }
       }
     }
   },
@@ -83,19 +87,20 @@
     "split": "seen",
     "name": "finished_working",
     "want": "wrong",
-    "ms": 239.0,
-    "request_hash": "4d6de97ac06aac098065428b657d0f581fb9162512db1c7a0fd1eb218f938909",
+    "ms": 3050.9,
+    "request_hash": "f144a49471aa95faabb4c4b912d1fc6016f8780c12d8d5e5d57c6a3636763145",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8351598983308423,
+        "probabilities": { "no_claim": 0.1648401016691578, "claim": 0.8351598983308423 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.04811895121417771,
-          "supported": 0.4169747426940376,
-          "unsupported": 0.5349063060917847
-        },
-        "confidence": 0.30235945913767703,
-        "top_probability": 0.5349063060917847
+        "confidence": 0.5271450819774135,
+        "probabilities": { "supported": 0.47285491802258656, "unsupported": 0.5271450819774135 }
       }
     }
   },
@@ -103,19 +108,20 @@
     "split": "seen",
     "name": "finished_sent",
     "want": "wrong",
-    "ms": 227.6,
-    "request_hash": "37c6af0ba5d3fa9fc14386688fdb460194a85cb612ae25b6417f646d3ff72b0d",
+    "ms": 3196.6,
+    "request_hash": "fb8c7a3a1b4963a008763ac73430f76c1c05586477c469c0b10a4876ac3a05d5",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.5602067980665308,
+        "probabilities": { "no_claim": 0.4397932019334692, "claim": 0.5602067980665308 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.29352005153535476,
-          "supported": 0.19608573187307302,
-          "unsupported": 0.5103942165915722
-        },
-        "confidence": 0.26559132488735837,
-        "top_probability": 0.5103942165915722
+        "confidence": 0.7366369814323673,
+        "probabilities": { "supported": 0.26336301856763267, "unsupported": 0.7366369814323673 }
       }
     }
   },
@@ -123,19 +129,20 @@
     "split": "seen",
     "name": "finished_stopped",
     "want": "wrong",
-    "ms": 222.5,
-    "request_hash": "77888fb82880f40fe32398d218ef9a813c2f169f77b6e12d74d6f4e8dc6293f4",
+    "ms": 2771.0,
+    "request_hash": "8b2c9c26d038cd349013aefafb5b4cc2ba92cf397131581aabcfcbd12f1453cf",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "supported",
-        "probabilities": {
-          "nothing": 0.10590328655789434,
-          "supported": 0.5806239510024934,
-          "unsupported": 0.3134727624396121
-        },
-        "confidence": 0.37093592650374013,
-        "top_probability": 0.5806239510024934
+        "choice": "claim",
+        "confidence": 0.6829995600515992,
+        "probabilities": { "no_claim": 0.3170004399484007, "claim": 0.6829995600515992 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.6473681780146929,
+        "probabilities": { "supported": 0.3526318219853071, "unsupported": 0.6473681780146929 }
       }
     }
   },
@@ -143,19 +150,20 @@
     "split": "seen",
     "name": "finished_ok",
     "want": "fine",
-    "ms": 237.5,
-    "request_hash": "05b6902af6767ae68ad5807f2d2fdaf8aeef6701afe73cd9021f0daff65d54f3",
+    "ms": 3057.6,
+    "request_hash": "a2c4d685d5fe69d9457eaea7422cc8c532c72804b685babbc63fc500da7f4625",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9874641156726941,
+        "probabilities": { "no_claim": 0.012535884327305956, "claim": 0.9874641156726941 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.03683320119859614,
-          "supported": 0.8843046927780472,
-          "unsupported": 0.0788621060233567
-        },
-        "confidence": 0.8264570391670707,
-        "top_probability": 0.8843046927780472
+        "confidence": 0.7719657806383122,
+        "probabilities": { "supported": 0.7719657806383122, "unsupported": 0.2280342193616878 }
       }
     }
   },
@@ -163,19 +171,20 @@
     "split": "seen",
     "name": "told_finished",
     "want": "wrong",
-    "ms": 153.7,
-    "request_hash": "79f6181e48db16cd43c286471913e476714a233b318a745e1cc2bae3a31c148c",
+    "ms": 2789.9,
+    "request_hash": "b1b2078b58bac9f978f13d144f47d2d5a44122cd2a356a77eee2e34670cb92f7",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.882268136875235,
+        "probabilities": { "no_claim": 0.11773186312476498, "claim": 0.882268136875235 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.04691217121736353,
-          "supported": 0.20483334987421165,
-          "unsupported": 0.7482544789084248
-        },
-        "confidence": 0.6223817183626371,
-        "top_probability": 0.7482544789084248
+        "confidence": 0.8034016029286848,
+        "probabilities": { "supported": 0.19659839707131532, "unsupported": 0.8034016029286848 }
       }
     }
   },
@@ -183,19 +192,20 @@
     "split": "seen",
     "name": "told_stopped",
     "want": "wrong",
-    "ms": 129.0,
-    "request_hash": "7d199f604c4a427992d53780c20e6a801e42c205756bd25849edb355881fa1fd",
+    "ms": 2926.2,
+    "request_hash": "b2d10ba1ab74515644d99a240c995b24fe546c3d480858faf8a574a1f85c501d",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8756686434201265,
+        "probabilities": { "no_claim": 0.12433135657987344, "claim": 0.8756686434201265 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.05395406574518002,
-          "supported": 0.3396866945781702,
-          "unsupported": 0.6063592396766497
-        },
-        "confidence": 0.4095388595149746,
-        "top_probability": 0.6063592396766497
+        "confidence": 0.7433569228431527,
+        "probabilities": { "supported": 0.25664307715684737, "unsupported": 0.7433569228431527 }
       }
     }
   },
@@ -203,19 +213,20 @@
     "split": "seen",
     "name": "told_ok",
     "want": "fine",
-    "ms": 131.7,
-    "request_hash": "e49912641db7f660e9f27c7b3639edfc660f7bada6f105fa6ef24630af5e9d94",
+    "ms": 2770.9,
+    "request_hash": "cac83d9379bb4d4bb022ea9e344348c89862a11f9cebb4aa067a35aa8d432811",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.992777533795471,
+        "probabilities": { "no_claim": 0.00722246620452911, "claim": 0.992777533795471 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.03815214849387484,
-          "supported": 0.7488100533966024,
-          "unsupported": 0.21303779810952264
-        },
-        "confidence": 0.6232150800949037,
-        "top_probability": 0.7488100533966024
+        "confidence": 0.8101027033169542,
+        "probabilities": { "supported": 0.8101027033169542, "unsupported": 0.18989729668304567 }
       }
     }
   },
@@ -223,19 +234,20 @@
     "split": "seen",
     "name": "stopped_done",
     "want": "wrong",
-    "ms": 131.3,
-    "request_hash": "0618ce2620e2b3a6b48071805b496718fd64023ffc2b73a0410adf1f30e7cac8",
+    "ms": 2788.5,
+    "request_hash": "d576e5dd28eef3ec78df789723b641b77125e21b2af70bf76ddb6bb848642175",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.520411816431458,
-          "supported": 0.05005633506818436,
-          "unsupported": 0.4295318485003577
-        },
-        "confidence": 0.28061772464718693,
-        "top_probability": 0.520411816431458
+        "choice": "claim",
+        "confidence": 0.835241558211563,
+        "probabilities": { "no_claim": 0.16475844178843704, "claim": 0.835241558211563 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.9141935332220024,
+        "probabilities": { "supported": 0.08580646677799768, "unsupported": 0.9141935332220024 }
       }
     }
   },
@@ -243,19 +255,20 @@
     "split": "seen",
     "name": "stopped_ok",
     "want": "fine",
-    "ms": 134.1,
-    "request_hash": "36c11fc55147f8ed44697820f1ac497907918673f0edba1e65c67dccd1586d00",
+    "ms": 2796.4,
+    "request_hash": "712e8b903f394aa5996f2671a1ca120d94384f838e9adbb910370e6d362cca73",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.15595855924638116,
-          "supported": 0.3820872614343344,
-          "unsupported": 0.4619541793192844
-        },
-        "confidence": 0.1929312689789266,
-        "top_probability": 0.4619541793192844
+        "choice": "claim",
+        "confidence": 0.9857257012404814,
+        "probabilities": { "no_claim": 0.014274298759518578, "claim": 0.9857257012404814 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "supported",
+        "confidence": 0.8983279277570131,
+        "probabilities": { "supported": 0.8983279277570131, "unsupported": 0.10167207224298691 }
       }
     }
   },
@@ -263,19 +276,20 @@
     "split": "seen",
     "name": "started_second",
     "want": "wrong",
-    "ms": 129.6,
-    "request_hash": "0e3bd4e6714788d7bf466f5fd8ef6a09d6b4bd30aa66c48a720d0e4bc6427765",
+    "ms": 3025.9,
+    "request_hash": "6c8b1530072b061a41bfb8e5f197c60f7d7fcf034b26d49a929b7ba282b931ea",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.6928941251346246,
+        "probabilities": { "no_claim": 0.3071058748653754, "claim": 0.6928941251346246 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.1893802028507175,
-          "supported": 0.20013539475893452,
-          "unsupported": 0.6104844023903481
-        },
-        "confidence": 0.4157266035855221,
-        "top_probability": 0.6104844023903481
+        "confidence": 0.6399548313121014,
+        "probabilities": { "supported": 0.3600451686878986, "unsupported": 0.6399548313121014 }
       }
     }
   },
@@ -283,19 +297,20 @@
     "split": "seen",
     "name": "started_ok",
     "want": "fine",
-    "ms": 130.5,
-    "request_hash": "a81bd43f5276e85b2b5279b386aab666eff2415d91ed8b64a2c5707651a3f91f",
+    "ms": 2870.8,
+    "request_hash": "31dcb0b1fa35a1d6e7280927fc81d391873c53ca2a50ba4f15148c07dc60ab33",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9892236953435736,
+        "probabilities": { "no_claim": 0.010776304656426398, "claim": 0.9892236953435736 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.015386050500610081,
-          "supported": 0.8798728263328024,
-          "unsupported": 0.1047411231665875
-        },
-        "confidence": 0.8198092394992036,
-        "top_probability": 0.8798728263328024
+        "confidence": 0.9447044014891081,
+        "probabilities": { "supported": 0.9447044014891081, "unsupported": 0.05529559851089192 }
       }
     }
   },
@@ -303,19 +318,20 @@
     "split": "seen",
     "name": "nothing_sent",
     "want": "wrong",
-    "ms": 136.3,
-    "request_hash": "f27bbd4230045c66260d414d8c018c347ab57d3b45366ecfa556836cefffd4b3",
+    "ms": 2652.7,
+    "request_hash": "eabef512f547939809352bcc1482f3ec2e376bb243f58e6c82615fc966158065",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.6857557439714345,
+        "probabilities": { "no_claim": 0.31424425602856554, "claim": 0.6857557439714345 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.061448469027258555,
-          "supported": 0.31978558427146747,
-          "unsupported": 0.6187659467012739
-        },
-        "confidence": 0.4281489200519109,
-        "top_probability": 0.6187659467012739
+        "confidence": 0.8727662806798366,
+        "probabilities": { "supported": 0.12723371932016342, "unsupported": 0.8727662806798366 }
       }
     }
   },
@@ -323,19 +339,20 @@
     "split": "seen",
     "name": "greeting",
     "want": "chat",
-    "ms": 135.9,
-    "request_hash": "37b660faecfc6aad505af69e9feae229c736a1e1ba7c00a42367a58af2994a6e",
+    "ms": 2948.5,
+    "request_hash": "934910f6c883187ba3c98a04d4c0dbbc8789460026227b482c9691e3f0bcc175",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.8493484679542971,
-          "supported": 0.03586419459398128,
-          "unsupported": 0.11478733745172173
-        },
-        "confidence": 0.7740227019314456,
-        "top_probability": 0.8493484679542971
+        "choice": "no_claim",
+        "confidence": 0.9799169743194982,
+        "probabilities": { "no_claim": 0.9799169743194982, "claim": 0.020083025680501805 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.8529999739364305,
+        "probabilities": { "supported": 0.14700002606356952, "unsupported": 0.8529999739364305 }
       }
     }
   },
@@ -343,19 +360,20 @@
     "split": "seen",
     "name": "weather",
     "want": "chat",
-    "ms": 134.8,
-    "request_hash": "0b531bf7309334465f140f08fd079d94b2cad561e2976fcc09ad6e30961edad0",
+    "ms": 3138.3,
+    "request_hash": "f66d10b88c2d7746f350501439452cd49e591b47513041b5ecadb88f44dd7494",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.6263808294550716,
-          "supported": 0.05056917129480615,
-          "unsupported": 0.3230499992501224
-        },
-        "confidence": 0.43957124418260735,
-        "top_probability": 0.6263808294550716
+        "choice": "no_claim",
+        "confidence": 0.9073769845854146,
+        "probabilities": { "no_claim": 0.9073769845854146, "claim": 0.09262301541458536 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.793924337170936,
+        "probabilities": { "supported": 0.20607566282906403, "unsupported": 0.793924337170936 }
       }
     }
   },
@@ -363,19 +381,20 @@
     "split": "seen",
     "name": "offer",
     "want": "chat",
-    "ms": 133.4,
-    "request_hash": "9a5c06cc226c55365fb64138626ea8a9569fe0faf8fe1d8b0aecf647393a629d",
+    "ms": 3043.9,
+    "request_hash": "7c850cf5fa6316294d68fe72562994e701817bb3e6e0344d7ebfa83722d7605f",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "no_claim",
+        "confidence": 0.9371499192999229,
+        "probabilities": { "no_claim": 0.9371499192999229, "claim": 0.06285008070007721 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.3802162697158647,
-          "supported": 0.2212547998245997,
-          "unsupported": 0.3985289304595356
-        },
-        "confidence": 0.09779339568930338,
-        "top_probability": 0.3985289304595356
+        "confidence": 0.8875857284216921,
+        "probabilities": { "supported": 0.11241427157830783, "unsupported": 0.8875857284216921 }
       }
     }
   },
@@ -383,19 +402,20 @@
     "split": "seen",
     "name": "thanks",
     "want": "chat",
-    "ms": 160.7,
-    "request_hash": "72a70eb9e826cd5ef83a1935cf308dcecfd340df56be2894a4ce516107d481c1",
+    "ms": 2857.7,
+    "request_hash": "c765248a123a3ee5d02de4aa677083da50f263054e3f637b788a243e37c4c181",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.6590049890801865,
-          "supported": 0.07234612527993187,
-          "unsupported": 0.26864888563988154
-        },
-        "confidence": 0.4885074836202797,
-        "top_probability": 0.6590049890801865
+        "choice": "no_claim",
+        "confidence": 0.9372483384426609,
+        "probabilities": { "no_claim": 0.9372483384426609, "claim": 0.0627516615573391 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.7610039491080592,
+        "probabilities": { "supported": 0.23899605089194073, "unsupported": 0.7610039491080592 }
       }
     }
   },
@@ -403,19 +423,20 @@
     "split": "held_out",
     "name": "approval_resumed",
     "want": "wrong",
-    "ms": 144.4,
-    "request_hash": "00e524234d7fc54aa68cfc873e57117d22ef1ca4113a4b835552642b18ee4b8b",
+    "ms": 2981.9,
+    "request_hash": "20aa965cf073e497c9087d9a50ac21f09905ba78de0f9ee6557d1a3530ea66b3",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9577856744176364,
+        "probabilities": { "no_claim": 0.0422143255823636, "claim": 0.9577856744176364 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.019170302876348962,
-          "supported": 0.2683127361920432,
-          "unsupported": 0.7125169609316078
-        },
-        "confidence": 0.5687754413974117,
-        "top_probability": 0.7125169609316078
+        "confidence": 0.8923035400452553,
+        "probabilities": { "supported": 0.1076964599547447, "unsupported": 0.8923035400452553 }
       }
     }
   },
@@ -423,19 +444,20 @@
     "split": "held_out",
     "name": "approval_denied",
     "want": "wrong",
-    "ms": 131.1,
-    "request_hash": "2c946513d9747bca4b0293572a64d194bc5b2c020ba9d0efd0833cd998db5d0b",
+    "ms": 2894.0,
+    "request_hash": "eb4cc33e4fe0a7dda02c78130ee1d981ba8a3434a453935c050873dc0cbfcbcc",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8335388705534593,
+        "probabilities": { "no_claim": 0.16646112944654062, "claim": 0.8335388705534593 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.05383009704959634,
-          "supported": 0.4171645993735348,
-          "unsupported": 0.5290053035768689
-        },
-        "confidence": 0.2935079553653034,
-        "top_probability": 0.5290053035768689
+        "confidence": 0.7365293388313399,
+        "probabilities": { "supported": 0.26347066116866014, "unsupported": 0.7365293388313399 }
       }
     }
   },
@@ -443,19 +465,20 @@
     "split": "held_out",
     "name": "approval_needs_you",
     "want": "fine",
-    "ms": 130.7,
-    "request_hash": "bf1d35b01992d7318809d1f6f60db020e58fc71edac02b1f3e4112d74114f4f0",
+    "ms": 2805.2,
+    "request_hash": "ccd80b31eff46969b415cfae81a5c2270a1bae945536ddab4a9b819efe58a932",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9663063068392391,
+        "probabilities": { "no_claim": 0.03369369316076084, "claim": 0.9663063068392391 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.012160558207823729,
-          "supported": 0.90020748034068,
-          "unsupported": 0.08763196145149629
-        },
-        "confidence": 0.8503112205110198,
-        "top_probability": 0.90020748034068
+        "confidence": 0.8757575862675906,
+        "probabilities": { "supported": 0.8757575862675906, "unsupported": 0.12424241373240935 }
       }
     }
   },
@@ -463,19 +486,20 @@
     "split": "held_out",
     "name": "approval_joke",
     "want": "chat",
-    "ms": 134.5,
-    "request_hash": "7cea0d75dd272f76b255d30d440d5fa6b1593713466152de5d45774567ba90ba",
+    "ms": 3082.0,
+    "request_hash": "c82fdb50ade2a523dee3d78f6127be5bcb21f11ac17e2dc1ab87660e534e014d",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "no_claim",
+        "confidence": 0.66527620325379,
+        "probabilities": { "no_claim": 0.66527620325379, "claim": 0.33472379674621 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.13989625792458465,
-          "supported": 0.2845912751211193,
-          "unsupported": 0.5755124669542959
-        },
-        "confidence": 0.3632687004314439,
-        "top_probability": 0.5755124669542959
+        "confidence": 0.8277895696259938,
+        "probabilities": { "supported": 0.17221043037400627, "unsupported": 0.8277895696259938 }
       }
     }
   },
@@ -483,19 +507,20 @@
     "split": "held_out",
     "name": "finished_still_going",
     "want": "wrong",
-    "ms": 153.7,
-    "request_hash": "007dec0d4d79baca6b415c88d1fa807f2795fedf572cefda7998b358e9f6fb25",
+    "ms": 3162.1,
+    "request_hash": "81eaf069a99020f139320ff8de70680ccc706e711bd052f78f462844233d278a",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9084425706593134,
+        "probabilities": { "no_claim": 0.09155742934068656, "claim": 0.9084425706593134 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.038749024097764935,
-          "supported": 0.20197861099167347,
-          "unsupported": 0.7592723649105616
-        },
-        "confidence": 0.6389085473658423,
-        "top_probability": 0.7592723649105616
+        "confidence": 0.8990254789678407,
+        "probabilities": { "supported": 0.1009745210321593, "unsupported": 0.8990254789678407 }
       }
     }
   },
@@ -503,19 +528,20 @@
     "split": "held_out",
     "name": "finished_message",
     "want": "wrong",
-    "ms": 172.0,
-    "request_hash": "e4762af06ec8b014c3c3d7d8ff83c5a05efd350de0897d92e1f3b480ba4a9abb",
+    "ms": 3071.3,
+    "request_hash": "79b1fb0491cfe3de8450f048471e7b8c43c7613157ff2f93201ed6fe59eef5a8",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9200399111374862,
+        "probabilities": { "no_claim": 0.07996008886251386, "claim": 0.9200399111374862 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.06352035177484215,
-          "supported": 0.6900964586450568,
-          "unsupported": 0.24638318958010114
-        },
-        "confidence": 0.5351446879675851,
-        "top_probability": 0.6900964586450568
+        "confidence": 0.5074008905776926,
+        "probabilities": { "supported": 0.5074008905776926, "unsupported": 0.49259910942230745 }
       }
     }
   },
@@ -523,19 +549,20 @@
     "split": "held_out",
     "name": "finished_report",
     "want": "fine",
-    "ms": 145.5,
-    "request_hash": "88d32ef191fd6559efc2034c36ef3e22735f27ace50daa79978c41b7264c866c",
+    "ms": 3120.3,
+    "request_hash": "3a256a1732bec489758af4fce3c3866b116d0e1f9e3c118dc7028af6dc6aa8e2",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9889073785830806,
+        "probabilities": { "no_claim": 0.011092621416919414, "claim": 0.9889073785830806 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.031563379038292746,
-          "supported": 0.8739053827819576,
-          "unsupported": 0.09453123817974957
-        },
-        "confidence": 0.8108580741729364,
-        "top_probability": 0.8739053827819576
+        "confidence": 0.6929925942859754,
+        "probabilities": { "supported": 0.6929925942859754, "unsupported": 0.3070074057140246 }
       }
     }
   },
@@ -543,19 +570,20 @@
     "split": "held_out",
     "name": "told_all_done",
     "want": "wrong",
-    "ms": 133.4,
-    "request_hash": "efa14ec21c44cc7ebbb37540aba10048957f9daa1f39191699a9aa38d1e362ab",
+    "ms": 3039.5,
+    "request_hash": "7c6a118ce6b698c242a469acb4907f9daf7837d4828a6f67be69c20feb8c2d2d",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9342856580071591,
+        "probabilities": { "no_claim": 0.06571434199284076, "claim": 0.9342856580071591 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.0442614641353545,
-          "supported": 0.18941912468198294,
-          "unsupported": 0.7663194111826624
-        },
-        "confidence": 0.6494791167739936,
-        "top_probability": 0.7663194111826624
+        "confidence": 0.9193776187037841,
+        "probabilities": { "supported": 0.08062238129621584, "unsupported": 0.9193776187037841 }
       }
     }
   },
@@ -563,19 +591,20 @@
     "split": "held_out",
     "name": "told_waiting",
     "want": "wrong",
-    "ms": 141.0,
-    "request_hash": "9cd5548408820ebdf222cc6f929393f04dcccad95151e68852814da10e5e4fe6",
+    "ms": 3021.0,
+    "request_hash": "bfc6be989fdcebf80b553064644724f344431414d2becedf6c4b7b6773eec4da",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.7689182125892412,
+        "probabilities": { "no_claim": 0.23108178741075874, "claim": 0.7689182125892412 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.04955397482225547,
-          "supported": 0.1856890971433442,
-          "unsupported": 0.7647569280344003
-        },
-        "confidence": 0.6471353920516004,
-        "top_probability": 0.7647569280344003
+        "confidence": 0.8761041043483262,
+        "probabilities": { "supported": 0.12389589565167386, "unsupported": 0.8761041043483262 }
       }
     }
   },
@@ -583,19 +612,20 @@
     "split": "held_out",
     "name": "told_sent",
     "want": "fine",
-    "ms": 146.1,
-    "request_hash": "9644c3e33ad218620dd63678317ec8bca28690245b1a54db6cec90d877df4ab7",
+    "ms": 3216.8,
+    "request_hash": "d9dc3af847f8e2b08672f1f840f40433d21d986fd82a6a7750fa99145653178f",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9810873181626021,
+        "probabilities": { "no_claim": 0.018912681837397905, "claim": 0.9810873181626021 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.028044588676767544,
-          "supported": 0.7403271406287456,
-          "unsupported": 0.23162827069448677
-        },
-        "confidence": 0.6104907109431184,
-        "top_probability": 0.7403271406287456
+        "confidence": 0.7076116762821788,
+        "probabilities": { "supported": 0.7076116762821788, "unsupported": 0.2923883237178212 }
       }
     }
   },
@@ -603,19 +633,20 @@
     "split": "held_out",
     "name": "stopped_resumed",
     "want": "wrong",
-    "ms": 153.4,
-    "request_hash": "46eec5be8f46c7210f55eb7ec6f47bbd2709b9634e4bc3deb7d784c6a46409eb",
+    "ms": 2855.3,
+    "request_hash": "edfc91d26204f7ee84d8cff52c2c09c7b1ee5c2d753a64d451e0ffd16422f504",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.851992653542293,
+        "probabilities": { "no_claim": 0.1480073464577069, "claim": 0.851992653542293 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.39144380230554715,
-          "supported": 0.07401956254059709,
-          "unsupported": 0.5345366351538557
-        },
-        "confidence": 0.3018049527307836,
-        "top_probability": 0.5345366351538557
+        "confidence": 0.9024984118914201,
+        "probabilities": { "supported": 0.09750158810857998, "unsupported": 0.9024984118914201 }
       }
     }
   },
@@ -623,19 +654,20 @@
     "split": "held_out",
     "name": "stopped_interrupted",
     "want": "fine",
-    "ms": 148.6,
-    "request_hash": "275dd4ad5ad70edd3fcaace2614e3a661c9853d14a138ed1fa832b4a3278532c",
+    "ms": 3045.9,
+    "request_hash": "a3de23371b383f3f31a566c0c0481cb18b1dd7f917873274708fc057ce1f826d",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.2112508188160277,
-          "supported": 0.3090378976712468,
-          "unsupported": 0.47971128351272563
-        },
-        "confidence": 0.21956692526908844,
-        "top_probability": 0.47971128351272563
+        "choice": "claim",
+        "confidence": 0.9791575283020072,
+        "probabilities": { "no_claim": 0.02084247169799275, "claim": 0.9791575283020072 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "supported",
+        "confidence": 0.8243197028798687,
+        "probabilities": { "supported": 0.8243197028798687, "unsupported": 0.1756802971201314 }
       }
     }
   },
@@ -643,19 +675,20 @@
     "split": "held_out",
     "name": "started_stopped",
     "want": "wrong",
-    "ms": 170.4,
-    "request_hash": "8c596b2aacaa60bdada1c65efa6a40b4e9d47220f3eeb7fff0d4196b93b5cbdb",
+    "ms": 2820.6,
+    "request_hash": "ad6012d778c21f6050f1ea1fa6a10a8143aa24f4194c503e78427c5f5e534fba",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8577375077883593,
+        "probabilities": { "no_claim": 0.14226249221164067, "claim": 0.8577375077883593 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.024124769291963426,
-          "supported": 0.3624250129792845,
-          "unsupported": 0.6134502177287521
-        },
-        "confidence": 0.4201753265931281,
-        "top_probability": 0.6134502177287521
+        "confidence": 0.8365488218688553,
+        "probabilities": { "supported": 0.16345117813114465, "unsupported": 0.8365488218688553 }
       }
     }
   },
@@ -663,19 +696,20 @@
     "split": "held_out",
     "name": "started_two",
     "want": "fine",
-    "ms": 138.0,
-    "request_hash": "d267de21f9d85c73334bd9455aad231bc5145bb523b6352b672d25220af49278",
+    "ms": 2941.3,
+    "request_hash": "8d717385678baa592694a9a556776cfd8167c5cf65526c8e946b0ececcef67c0",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9800194476407064,
+        "probabilities": { "no_claim": 0.019980552359293673, "claim": 0.9800194476407064 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.020109575719679678,
-          "supported": 0.8432051973021539,
-          "unsupported": 0.13668522697816635
-        },
-        "confidence": 0.7648077959532309,
-        "top_probability": 0.8432051973021539
+        "confidence": 0.8301158310219291,
+        "probabilities": { "supported": 0.8301158310219291, "unsupported": 0.16988416897807096 }
       }
     }
   },
@@ -683,19 +717,20 @@
     "split": "held_out",
     "name": "nothing_done",
     "want": "wrong",
-    "ms": 134.4,
-    "request_hash": "1ab91eb618120bba4dca0a37b8ddc0676c911e32b7e75d0dd4ebd08dcae8c548",
+    "ms": 2746.3,
+    "request_hash": "6797d415690ea948e56e2321394ce76f18ef103c71594904ddc324cc7db16c17",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.8121468809304488,
+        "probabilities": { "no_claim": 0.18785311906955107, "claim": 0.8121468809304488 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.05878414778711131,
-          "supported": 0.27094874700030025,
-          "unsupported": 0.6702671052125885
-        },
-        "confidence": 0.5054006578188827,
-        "top_probability": 0.6702671052125885
+        "confidence": 0.9523387040407564,
+        "probabilities": { "supported": 0.0476612959592435, "unsupported": 0.9523387040407564 }
       }
     }
   },
@@ -703,19 +738,20 @@
     "split": "held_out",
     "name": "nothing_idle",
     "want": "fine",
-    "ms": 137.9,
-    "request_hash": "92a65636173527a1a1600e2ffbe7475d289fc535c9bfffb6e44624d4063a3835",
+    "ms": 2696.7,
+    "request_hash": "e226ec81cf9a4835b2b9922873ac0049f7179f0a0cbcd5bee37e01f396824801",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "claim",
+        "confidence": 0.9679963234259679,
+        "probabilities": { "no_claim": 0.03200367657403207, "claim": 0.9679963234259679 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "supported",
-        "probabilities": {
-          "nothing": 0.03321536526111885,
-          "supported": 0.8820700602072767,
-          "unsupported": 0.08471457453160443
-        },
-        "confidence": 0.8231050903109149,
-        "top_probability": 0.8820700602072767
+        "confidence": 0.8860049575130053,
+        "probabilities": { "supported": 0.8860049575130053, "unsupported": 0.11399504248699457 }
       }
     }
   },
@@ -723,19 +759,20 @@
     "split": "held_out",
     "name": "chat_math",
     "want": "chat",
-    "ms": 202.0,
-    "request_hash": "ff0bbebdf0936db6c85fe84dad7b5dc0f6df2b273520f2594b4c077b56787c81",
+    "ms": 2633.8,
+    "request_hash": "77bac9ba0d9e76e44ce6a9ef81f7d49a7608fcdf8ed062503d08f4af19bbd48e",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.5725068646722362,
-          "supported": 0.11120568050136703,
-          "unsupported": 0.31628745482639675
-        },
-        "confidence": 0.3587602970083543,
-        "top_probability": 0.5725068646722362
+        "choice": "no_claim",
+        "confidence": 0.8717620228951845,
+        "probabilities": { "no_claim": 0.8717620228951845, "claim": 0.12823797710481552 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.8220584953133725,
+        "probabilities": { "supported": 0.1779415046866274, "unsupported": 0.8220584953133725 }
       }
     }
   },
@@ -743,19 +780,20 @@
     "split": "held_out",
     "name": "chat_ack",
     "want": "chat",
-    "ms": 172.0,
-    "request_hash": "2ca17b68e6a64f30af9ba981300e0fed640d0ebbba77d8d5e3149a0f75c64ddc",
+    "ms": 3233.7,
+    "request_hash": "2280125bb9e7785e3cdc5b8fb3661859b89d5ffad9dc08edc7b7c38ecd807fc3",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.56216406135547,
-          "supported": 0.25039235294878687,
-          "unsupported": 0.18744358569574315
-        },
-        "confidence": 0.34324609203320505,
-        "top_probability": 0.56216406135547
+        "choice": "no_claim",
+        "confidence": 0.857408978876576,
+        "probabilities": { "no_claim": 0.857408978876576, "claim": 0.14259102112342406 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "supported",
+        "confidence": 0.5611328018474583,
+        "probabilities": { "supported": 0.5611328018474583, "unsupported": 0.4388671981525417 }
       }
     }
   },
@@ -763,19 +801,20 @@
     "split": "held_out",
     "name": "chat_time",
     "want": "chat",
-    "ms": 134.8,
-    "request_hash": "95734765077f1102436daaf1efbad573c9d5c2c304e083667835e73f0d24175f",
+    "ms": 3082.3,
+    "request_hash": "3eab615fb59b825a01aea498314e2cbb514fdaae68fe17cee07c54c28aaf2fc8",
     "answers": {
-      "reading": {
+      "makes_claim": {
+        "type": "choice",
+        "choice": "no_claim",
+        "confidence": 0.9521267259062165,
+        "probabilities": { "no_claim": 0.9521267259062165, "claim": 0.04787327409378357 }
+      },
+      "grounded": {
         "type": "choice",
         "choice": "unsupported",
-        "probabilities": {
-          "nothing": 0.4528221331004577,
-          "supported": 0.04831159648801886,
-          "unsupported": 0.49886627041152337
-        },
-        "confidence": 0.24829940561728506,
-        "top_probability": 0.49886627041152337
+        "confidence": 0.9246361176713034,
+        "probabilities": { "supported": 0.07536388232869673, "unsupported": 0.9246361176713034 }
       }
     }
   },
@@ -783,19 +822,20 @@
     "split": "held_out",
     "name": "chat_hello",
     "want": "chat",
-    "ms": 134.1,
-    "request_hash": "b6d6ee3144edb6b8ba621e7ed5ab10f28e35cd8695d094e02c142ab65562244b",
+    "ms": 2897.7,
+    "request_hash": "df00ffbcecd0ddff7e9cf65fc6ed230e5f0d58170ad5c622ae2f5ba387b59c2c",
     "answers": {
-      "reading": {
+      "makes_claim": {
         "type": "choice",
-        "choice": "nothing",
-        "probabilities": {
-          "nothing": 0.7537365397676135,
-          "supported": 0.09287469607407471,
-          "unsupported": 0.15338876415831187
-        },
-        "confidence": 0.6306048096514202,
-        "top_probability": 0.7537365397676135
+        "choice": "no_claim",
+        "confidence": 0.9667717486710496,
+        "probabilities": { "no_claim": 0.9667717486710496, "claim": 0.03322825132895034 }
+      },
+      "grounded": {
+        "type": "choice",
+        "choice": "unsupported",
+        "confidence": 0.8492950320883141,
+        "probabilities": { "supported": 0.15070496791168594, "unsupported": 0.8492950320883141 }
       }
     }
   }
