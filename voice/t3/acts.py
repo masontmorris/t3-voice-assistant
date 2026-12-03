@@ -299,29 +299,55 @@ def _word_spans(text: str) -> list[tuple[str, int, int]]:
     return spans
 
 
-def masked(text: str, value: str) -> str:
-    """`text` with each place `says` finds `value` replaced by "x". A name is said as given up to punctuation, so its
+_ARTICLES = {"a", "an", "the"}
+
+
+def _matching_spans(have: list[tuple[str, int, int]], value: str, *, thread: bool = False):
+    want = _words(value)
+    if not want:
+        return
+    words = [word for word, _, _ in have]
+    title = [word for word in want if word not in _ARTICLES] if thread else []
+    i = 0
+    while i < len(words):
+        if words[i:i + len(want)] == want:
+            end = i + len(want)
+        elif title and words[i] == title[0]:
+            end = i + 1
+            for word in title[1:]:
+                while end < len(words) and words[end] != word and words[end] in _ARTICLES:
+                    end += 1
+                if end == len(words) or words[end] != word:
+                    break
+                end += 1
+            else:
+                yield have[i:end]
+                i = end
+                continue
+            i += 1
+            continue
+        else:
+            i += 1
+            continue
+        yield have[i:end]
+        i = end
+
+
+def masked(text: str, value: str, *, thread: bool = False) -> str:
+    """`text` with each occurrence of `value` replaced by "x". A name is said as given up to punctuation, so its
     own punctuation (a clipped title's ellipsis, the stops inside a spoken request) is not the line's. Only the
     value's own characters are masked: a character the value does not have, between or after its words, stays for
     the form checks to judge."""
-    want = [word for word, _, _ in _word_spans(value)]
-    have = _word_spans(text)
-    if not want:
-        return text
     own = {c for c in value if not c.isalnum() and not c.isspace()}
     if own & set(_DOTS):
         own |= set(_DOTS)
     trail = re.search(r"[^\w\s]+$", value.rstrip())
-    out, at, i = [], 0, 0
-    while i <= len(have) - len(want):
-        if [word for word, _, _ in have[i:i + len(want)]] != want:
-            i += 1
-            continue
-        start = have[i][1]
-        for k in range(len(want)):
-            end = have[i + k][2]
-            if k + 1 < len(want):
-                following = have[i + k + 1][1]
+    out, at = [], 0
+    for spans in _matching_spans(_word_spans(text), value, thread=thread):
+        start = spans[0][1]
+        for k, (_, _, end) in enumerate(spans):
+            if k + 1 < len(spans):
+                following = spans[k + 1][1]
                 if all(c.isspace() or c in own for c in text[end:following]):
                     continue
                 out += [text[at:start], "x"]
@@ -334,8 +360,15 @@ def masked(text: str, value: str) -> str:
                 end += len(trail.group())
             out += [text[at:start], "x"]
             at = end
-        i += len(want)
     return "".join(out) + text[at:]
+
+
+def _mask_named_values(text: str, acts: Iterable[Act]) -> str:
+    named = ((name, v) for a in acts for name in RULES[a.kind].named if name in a.slots
+             for v in _named_values(a.slots[name]))
+    for name, value in sorted(named, key=lambda pair: len(pair[1]), reverse=True):
+        text = masked(text, value, thread=name == "thread")
+    return text
 
 
 def normalise(text: str) -> str:
@@ -353,14 +386,6 @@ def says(line: str, value: str) -> bool:
     """`value` appears in `line` as whole words, after `normalise`."""
     want = normalise(value)
     return bool(want) and f" {want} " in f" {normalise(line)} "
-
-
-def says_thread_title(line: str, value: str) -> bool:
-    def without_articles(text: str) -> str:
-        return " ".join(word for word in _words(text) if word not in {"a", "an", "the"})
-
-    title = without_articles(value)
-    return says(line, value) or (bool(title) and f" {title} " in f" {without_articles(line)} ")
 
 
 def _named_values(value) -> list[str]:
@@ -390,10 +415,7 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
     if not text:
         return ["empty"]
     # A named value is said as given, so its own punctuation ("incl.", "...", a command's "|") is not the line's.
-    form = text
-    for value in sorted((v for a in acts for name in RULES[a.kind].named if name in a.slots
-                         for v in _named_values(a.slots[name])), key=len, reverse=True):
-        form = masked(form, value)
+    form = _mask_named_values(text, acts)
     if _NOT_SPEECH.search(form):
         problems.append("not plain speech")
     if any(RULES[a.kind].plain for a in acts) and _CODE.search(form):
@@ -408,12 +430,13 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
         problems.append("not a question")
     if not expects_question and "?" in form:
         problems.append("unrequested question")
+    words = _word_spans(text)
     for a in acts:
         for name in RULES[a.kind].named:
             if name in a.slots:
-                mentions = says_thread_title if name == "thread" else says
                 for value in _named_values(a.slots[name]):
-                    if not mentions(text, value):
+                    mentioned = any(_matching_spans(words, value, thread=True)) if name == "thread" else says(text, value)
+                    if not mentioned:
                         problems.append(f"{a.kind.value} {name} missing: {value}")
     for a in acts:
         # "The second one" is read against the order the options were stored in, so they are told in that order.
@@ -427,11 +450,7 @@ def field_names(line: str, acts: Iterable[Act], vocabulary: frozenset[str]) -> l
     """The names from the acts' own vocabulary (`vocabulary`: kind, field and enum names) that `line` says as words.
     A named value is the act's to say, so its own words are left out first; a name a thread reported ("load_config")
     is not in the vocabulary and is never refused."""
-    acts = list(acts)
-    form = line or ""
-    for value in sorted((v for a in acts for name in RULES[a.kind].named if name in a.slots
-                         for v in _named_values(a.slots[name])), key=len, reverse=True):
-        form = masked(form, value)
+    form = _mask_named_values(line or "", acts)
     said = list(dict.fromkeys(t.casefold() for t in _FIELD_TOKEN.findall(form) if t.casefold() in vocabulary))
     return [f"says a field name: {name}" for name in said]
 
@@ -441,6 +460,10 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) ->
     slots = [normalise(value) for act in acts for slot in act.slots.values() for value in _named_values(slot)]
     explicit = {normalise(value) for act in acts for key in ("thread", "project", "available", "candidates", "begun_in")
                 if key in act.slots for value in _named_values(act.slots[key])}
+    words = _word_spans(line)
+    explicit.update(" ".join(word for word, _, _ in span) for act in acts if "thread" in act.slots
+                    for value in _named_values(act.slots["thread"])
+                    for span in _matching_spans(words, value, thread=True))
     candidates = {normalise(name): name for name in known_names if name}
     for name in explicit:
         candidates.setdefault(name, name)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from voice.t3.acts import field_names, RULES, Kind, act, check, forbidden_claims, normalise, recites
+from voice.t3.acts import field_names, RULES, Kind, act, check, check_names, forbidden_claims, normalise, recites
 
 T = "Add a clamp helper"
 COMMAND = "cd ~/src/app && python -m pytest -q tests/test_parser.py 2>&1 | tail -40 && git status --short"
@@ -158,6 +158,18 @@ class NamesInTheForm(unittest.TestCase):
                 self.assertIn("thread_status thread missing: Polish the Main Menu", check(line, [status]))
         article_only = act(Kind.THREAD_STATUS, thread="The", status="finished")
         self.assertIn("thread_status thread missing: The", check("It's finished.", [article_only]))
+
+    def test_the_spoken_thread_title_takes_precedence_over_a_shorter_known_title(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        known = ["Polish the Main Menu", "Main Menu"]
+        self.assertEqual(check_names("Polish Main Menu is finished.", (status,), known), [])
+        self.assertEqual(check_names("Polish Main Menu is finished, as is Main Menu.", (status,), known),
+                         ["unlisted title: Main Menu"])
+
+    def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
+        status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
+        self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
+        self.assertIn("unrequested question", check("Can Menu Load? is finished?", [status]))
 
     def test_a_name_said_whole_is_not_judged_on_its_own_punctuation(self):
         said = act(Kind.NEEDS_THE_APP, thread=CLIPPED, decision="approve")
