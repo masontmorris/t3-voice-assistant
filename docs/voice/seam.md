@@ -41,6 +41,7 @@ Every file this fork changes outside `voice/` and `docs/voice/` belongs in the t
 | apps/web/src/components/chat/ChatComposer.tsx                       | app call: the call button beside the microphone                                                  |
 | apps/web/src/components/chat/ComposerSpeechButton.tsx               | app call: exports `ShortcutTooltip` for the call button                                          |
 | apps/web/src/components/chat/LiveVoiceButton.tsx                    | app call: new file, the call button                                                              |
+| apps/web/src/components/chat/MessagesTimeline.browser.test.tsx      | app call card: browser test that a saved call card opens to its transcript                       |
 | apps/web/src/components/chat/MessagesTimeline.logic.ts              | app call card: timeline rows take the owner's items                                              |
 | apps/web/src/components/chat/TimelineV2EventRow.tsx                 | app call card: renders a `voice_call` row as the card                                            |
 | apps/web/src/components/chat/VoiceCallCard.tsx                      | app call card: new file, the transcript card                                                     |
