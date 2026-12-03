@@ -96,14 +96,15 @@ function setup(failAt: FailAt = null) {
   const onEnded = vi.fn((error: VoiceCallError | null) => endedWith(error));
   let listening!: () => void;
   const ready = new Promise<void>((resolve) => (listening = resolve));
+  const onEvent = vi.fn<Parameters<typeof openVoiceCall>[0]["onEvent"]>((event) => {
+    if (event.type === "ready") listening();
+  });
   const session = openVoiceCall({
     url: "ws://127.0.0.1:8770/",
     secret: "s",
     environmentId: "env",
     threadId: "t1",
-    onEvent: (event) => {
-      if (event.type === "ready") listening();
-    },
+    onEvent,
     onEnded,
   });
   const released = () =>
@@ -124,6 +125,7 @@ function setup(failAt: FailAt = null) {
     session,
     ended,
     onEnded,
+    onEvent,
     open,
     acceptHello,
     stopped,
@@ -141,11 +143,14 @@ it.each([
   ["node", "microphone-failed"],
 ] as const)("releases the microphone when %s setup fails", async (failAt, error) => {
   const call = setup(failAt);
-  call.acceptHello(call.open());
+  const socket = call.open();
+  call.acceptHello(socket);
   await call.microphoneRequested;
+  socket.onmessage?.({ data: '{"type":"reply_start","rate":48000}' });
   call.grant();
   expect(await call.ended).toBe(error);
   expect(call.released()).toBe(true);
+  expect(call.onEvent).not.toHaveBeenCalled();
   expect(call.onEnded).toHaveBeenCalledTimes(1);
 });
 
@@ -197,11 +202,45 @@ it("waits for the hello to be accepted before opening the mic and sending audio"
   expect(call.released()).toBe(true);
 });
 
+it("plays a thread update received while waiting for microphone permission", async () => {
+  const call = setup();
+  const socket = call.open();
+  call.acceptHello(socket);
+  await call.microphoneRequested;
+  const say = { type: "say", turn: 1, text: "The build passed.", relay: true } as const;
+  socket.onmessage?.({ data: '{"type":"reply_start","rate":48000}' });
+  socket.onmessage?.({ data: JSON.stringify(say) });
+  socket.onmessage?.({ data: Int16Array.of(16_384).buffer });
+  socket.onmessage?.({ data: '{"type":"reply_end"}' });
+
+  expect(call.onEvent).not.toHaveBeenCalled();
+  call.grant();
+  await call.ready;
+
+  const speaker = call.nodes[1]!;
+  expect(speaker.port.postMessage.mock.calls).toEqual([
+    [{ type: "config", deviceRate: 48_000 }],
+    [{ type: "flush" }],
+    [{ type: "mark", id: 0 }],
+    [{ type: "feed", pcm: Float32Array.of(0.5) }],
+    [{ type: "feed", pcm: new Float32Array(0), end: true }],
+  ]);
+  expect(call.onEvent.mock.calls.map(([event]) => event.type)).toEqual([
+    "ready",
+    "reply_start",
+    "reply_end",
+  ]);
+  speaker.port.onmessage?.({ data: { type: "mark", id: 0 } });
+  expect(call.onEvent).toHaveBeenLastCalledWith(say);
+  call.session.hangUp();
+});
+
 it("a hang-up before the microphone opens stops it as soon as it arrives", async () => {
   const call = setup();
   const socket = call.open();
   call.acceptHello(socket);
   await call.microphoneRequested;
+  socket.onmessage?.({ data: '{"type":"reply_start","rate":48000}' });
   call.session.hangUp();
   expect(await call.ended).toBe(null);
   call.grant();
@@ -209,5 +248,6 @@ it("a hang-up before the microphone opens stops it as soon as it arrives", async
   expect(call.released()).toBe(true);
   expect(socket.closed).toBe(true);
   expect(call.nodes).toHaveLength(0);
+  expect(call.onEvent).not.toHaveBeenCalled();
   expect(call.onEnded).toHaveBeenCalledTimes(1);
 });

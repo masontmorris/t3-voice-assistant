@@ -35,12 +35,14 @@ export function openVoiceCall(input: {
   let socket: WebSocket | undefined;
   let stream: MediaStream | undefined;
   const nodes: AudioWorkletNode[] = [];
+  const pendingMessages: unknown[] = [];
   const microphone = new AbortController();
   let ended = false;
 
   const end = (error: VoiceCallError | null) => {
     if (ended) return;
     ended = true;
+    pendingMessages.length = 0;
     microphone.abort();
     if (socket) {
       socket.onclose = socket.onmessage = socket.onopen = null;
@@ -141,7 +143,11 @@ export function openVoiceCall(input: {
         }),
       );
     };
-    ws.onmessage = ({ data }: MessageEvent<unknown>) => {
+    const handleMessage = (data: unknown) => {
+      if (ready && !graph) {
+        pendingMessages.push(data);
+        return;
+      }
       if (data instanceof ArrayBuffer) {
         if (graph && replyRate > 0) {
           graph.play({ type: "feed", pcm: pcm16ToDeviceFloat(data, replyRate, graph.rate) });
@@ -165,6 +171,8 @@ export function openVoiceCall(input: {
           // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
           mic.port.postMessage("start");
           input.onEvent(message);
+          for (const pending of pendingMessages) handleMessage(pending);
+          pendingMessages.length = 0;
         });
         return;
       }
@@ -190,6 +198,7 @@ export function openVoiceCall(input: {
       }
       input.onEvent(message);
     };
+    ws.onmessage = ({ data }: MessageEvent<unknown>) => handleMessage(data);
     ws.onclose = (event) => end(closeError(event.code, opened));
   };
 
