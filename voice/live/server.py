@@ -112,6 +112,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import tempfile
 import threading
@@ -215,14 +216,88 @@ CALL_RULES = (
 )
 
 
-def shared_secret(path=SECRET_FILE):
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _restrict_windows_secret_path(path, *, directory=False):
+    info = path.lstat()
+    expected = stat.S_ISDIR if directory else stat.S_ISREG
+    if not expected(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise PermissionError(f"Unexpected voice secret storage path: {path}")
+    inherit = "OICI" if directory else ""
     try:
-        with open(path, "x", encoding="utf-8") as handle:
-            handle.write(secrets.token_hex(32))
-    except FileExistsError:
-        pass
-    return path.read_text(encoding="utf-8").strip()
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+             "$ErrorActionPreference = 'Stop'; "
+             "$path = $env:VOICE_SECRET_ACL_PATH; "
+             "$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User; "
+             "$acl = Get-Acl -LiteralPath $path; "
+             "if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $sid) { exit 1 }; "
+             f'$acl.SetSecurityDescriptorSddlForm("D:P(A;{inherit};FA;;;$sid)", "Access"); '
+             "Set-Acl -LiteralPath $path -AclObject $acl"],
+            env={**os.environ, "VOICE_SECRET_ACL_PATH": str(path)},
+            capture_output=True, check=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise PermissionError(f"Could not restrict voice secret storage to the current user: {path}") from None
+
+
+def _restrict_posix_secret_path(fd, path, mode, expected):
+    info = os.fstat(fd)
+    if not expected(info.st_mode) or info.st_uid != os.geteuid():
+        raise PermissionError(f"Voice secret storage must be owned by the current user: {path}")
+    if stat.S_IMODE(info.st_mode) != mode:
+        os.fchmod(fd, mode)
+
+
+def _read_secret(handle):
+    secret = handle.read().strip()
+    if not secret:
+        raise ValueError("Voice secret file is empty")
+    return secret
+
+
+def shared_secret(path=SECRET_FILE):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        _restrict_windows_secret_path(path.parent, directory=True)
+        try:
+            handle = path.open("x", encoding="utf-8")
+        except FileExistsError:
+            _restrict_windows_secret_path(path)
+            with path.open(encoding="utf-8") as handle:
+                return _read_secret(handle)
+        try:
+            with handle:
+                _restrict_windows_secret_path(path)
+                secret = secrets.token_hex(32)
+                handle.write(secret)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return secret
+
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        _restrict_posix_secret_path(directory, path.parent, 0o700, stat.S_ISDIR)
+        try:
+            fd = os.open(path.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        except FileExistsError:
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            with os.fdopen(fd, encoding="utf-8") as handle:
+                _restrict_posix_secret_path(fd, path, 0o600, stat.S_ISREG)
+                return _read_secret(handle)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                _restrict_posix_secret_path(fd, path, 0o600, stat.S_ISREG)
+                secret = secrets.token_hex(32)
+                handle.write(secret)
+        except BaseException:
+            try:
+                os.unlink(path.name, dir_fd=directory)
+            except FileNotFoundError:
+                pass
+            raise
+        return secret
+    finally:
+        os.close(directory)
 
 
 def tailscale_ipv4():

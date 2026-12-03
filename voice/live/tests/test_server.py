@@ -3,6 +3,9 @@ import base64
 import contextlib
 import inspect
 import json
+import os
+import stat
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -1363,6 +1366,84 @@ class BindTest(unittest.TestCase):
             first = server.shared_secret(path)
             self.assertEqual(len(first), 64)
             self.assertEqual(server.shared_secret(path), first)
+
+    def assert_secret_is_private(self, path):
+        if os.name == "nt":
+            for target in (path.parent, path):
+                result = subprocess.check_output(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                     "$acl = Get-Acl -LiteralPath $env:VOICE_ACL_TEST_PATH; "
+                     "$acl.GetSecurityDescriptorSddlForm('Access'); "
+                     "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
+                    env={**os.environ, "VOICE_ACL_TEST_PATH": str(target)}, text=True,
+                )
+                dacl, sid = result.splitlines()
+                self.assertRegex(dacl, rf"^D:P(?:AI)?\(A;(?:OICI)?;FA;;;{sid}\)$")
+        else:
+            self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_new_secret_is_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            umask = os.umask(0o022)
+            try:
+                server.shared_secret(path)
+            finally:
+                os.umask(umask)
+            self.assert_secret_is_private(path)
+
+    def test_existing_secret_is_made_private_without_changing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            path.parent.mkdir()
+            path.write_text("a" * 64, encoding="utf-8")
+            if os.name == "nt":
+                subprocess.run(["icacls", str(path), "/grant", "*S-1-5-32-545:R"],
+                               capture_output=True, check=True)
+            else:
+                path.parent.chmod(0o755)
+                path.chmod(0o644)
+            self.assertEqual(server.shared_secret(path), "a" * 64)
+            self.assert_secret_is_private(path)
+
+    def test_empty_secret_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            path.parent.mkdir()
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "Voice secret file is empty"):
+                server.shared_secret(path)
+
+    def test_secret_creation_can_be_retried_after_a_permission_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            windows = os.name == "nt"
+            name = "_restrict_windows_secret_path" if windows else "_restrict_posix_secret_path"
+            restrict = getattr(server, name)
+
+            def fail_for_secret(*args, **kwargs):
+                if args[0 if windows else 1] == path:
+                    raise PermissionError("could not restrict the secret")
+                return restrict(*args, **kwargs)
+
+            with mock.patch.object(server, name, side_effect=fail_for_secret):
+                with self.assertRaisesRegex(PermissionError, "could not restrict the secret"):
+                    server.shared_secret(path)
+
+            self.assertFalse(path.exists())
+            self.assertEqual(len(server.shared_secret(path)), 64)
+            self.assert_secret_is_private(path)
+
+    def test_secret_storage_owned_by_another_user_is_rejected(self):
+        if os.name == "posix":
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "live" / "secret"
+                path.parent.mkdir()
+                with mock.patch.object(os, "geteuid", return_value=os.geteuid() + 1):
+                    with self.assertRaises(PermissionError):
+                        server.shared_secret(path)
+                self.assertFalse(path.exists())
 
     def test_the_prompt_file_replaces_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:
