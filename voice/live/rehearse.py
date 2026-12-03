@@ -630,7 +630,8 @@ class Rig:
         self.stop = out / "STOP"
         self.command = [sys.executable, "-u", "-m", "voice.live.rehearse", "serve", "--out", str(out), *flags, "--",
                         "--host", "127.0.0.1", "--port", str(port), "--t3", "on", "--snapshot", "note",
-                        "--max-minutes", str(max_minutes), "--out", str(out / "server"), "--stop-file", str(self.stop),
+                        "--max-minutes", str(max_minutes), "--evidence", "--out", str(out / "server"),
+                        "--stop-file", str(self.stop),
                         "--decider-cache", str(out / "decider-cache"), "--tools", tools, *rest]
         self.ready, self.lines, self.child = threading.Event(), [], None
 

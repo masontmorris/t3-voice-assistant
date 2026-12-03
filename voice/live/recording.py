@@ -105,9 +105,10 @@ class SessionRecorder:
     """Append-only timeline recorder. `mic` and `playback` are safe to call from the event loop and audio callback."""
 
     def __init__(self, root, *, mic_rate=MIC_RATE, mode="vad", input_source="mic", server=None, max_queue=512,
-                 origin=None, notes=None):
+                 origin=None, notes=None, opener=None):
         self.root = Path(root)
         self.notes = notes
+        self.opener = opener
         self.mic_rate = mic_rate
         self.mode, self.input_source, self.server = mode, input_source, server
         self.manifest_path = self.root / "manifest.json"
@@ -151,16 +152,23 @@ class SessionRecorder:
             except Exception as exc:
                 self._error = self._error or repr(exc)
 
+    def _track_path(self, name):
+        path = self.root / name
+        if self.opener is not None:
+            with self.opener(path, "xb"):
+                pass
+        return path
+
     def _write(self, kind, t, pcm, rate):
         if self._origin is None:
             self._origin, self._origin_unix = t, time.time()
         if kind == "mic":
             if self._mic is None:
-                self._mic = _TrackWriter(self.root / "microphone.wav", self.mic_rate)
+                self._mic = _TrackWriter(self._track_path("microphone.wav"), self.mic_rate)
             self._mic.write_at(t - self._origin, pcm)
             return
         if not self._epochs or self._epochs[-1]["rate"] != rate:
-            path = self.root / f"assistant-playback-{len(self._epochs) + 1:03d}.wav"
+            path = self._track_path(f"assistant-playback-{len(self._epochs) + 1:03d}.wav")
             self._epochs.append({"rate": rate, "start_s": max(0.0, t - self._origin),
                                  "writer": _TrackWriter(path, rate)})
         epoch = self._epochs[-1]
@@ -177,7 +185,7 @@ class SessionRecorder:
             total = max(total, start + frames)
         if total == 0:
             return None, 0
-        path = self.root / "conversation.wav"
+        path = self._track_path("conversation.wav")
         mic = wave.open(str(self._mic.path), "rb") if self._mic else None
         readers = []
         try:
@@ -267,5 +275,7 @@ class SessionRecorder:
                      "Playback is the PCM16 handed to the output callback, so a barge-in tail is absent. "
                      "WAV input records the simulated input, not a microphone.",
         }
-        self.manifest_path.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+        opener = self.opener or open
+        with opener(self.manifest_path, "w", encoding="utf-8") as file:
+            file.write(json.dumps(manifest, indent=1) + "\n")
         return self.manifest_path
