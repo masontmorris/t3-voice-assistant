@@ -18,7 +18,7 @@ function play(frames: ReadonlyArray<string | VoiceCallEvent>) {
   for (const frame of frames) {
     const event =
       typeof frame === "string" ? Option.getOrNull(decodeVoiceServerMessage(frame)) : frame;
-    if (event === null) continue;
+    if (event === null || event.type === "transcript_save") continue;
     call = applyVoiceCallEvent(call, event);
     phases.push(call.phase);
   }
@@ -68,6 +68,32 @@ it("keeps a relayed thread line apart from the free reply around it", () => {
     ["The clamp thread finished.", true],
     ["Anything else?", false],
   ]);
+});
+
+it("surfaces a failed turn without ending the call", () => {
+  const frames = ['{"type":"turn_end"}', '{"type":"turn_done","error":"turn_failed"}'];
+  const { call } = play(frames);
+  expect(call).toMatchObject({ phase: "listening", error: null, turnFailure: "turn_failed" });
+  expect(play([...frames, '{"type":"turn_start"}']).call.turnFailure).toBeNull();
+  expect(play(['{"type":"turn_done","error":"turn_timeout"}']).call.turnFailure).toBe(
+    "turn_timeout",
+  );
+  expect(play(['{"type":"turn_done","error":"a legacy server exception"}']).call.turnFailure).toBe(
+    "turn_failed",
+  );
+});
+
+it("stays listening when the endpoint ends an already failed turn", () => {
+  const frames = [
+    '{"type":"ready"}',
+    '{"type":"turn_start","turn":1}',
+    '{"type":"turn_done","turn":1,"error":"turn_failed"}',
+    '{"type":"turn_end","turn":1}',
+  ];
+  expect(play(frames).call).toMatchObject({ phase: "listening", turnFailure: "turn_failed" });
+  expect(
+    play([...frames, '{"type":"turn_start","turn":2}', '{"type":"turn_end","turn":2}']).call,
+  ).toMatchObject({ phase: "thinking", turnFailure: null });
 });
 
 it("ignores frames it does not know and freezes once the call has ended", () => {

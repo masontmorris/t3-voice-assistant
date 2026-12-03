@@ -60,7 +60,9 @@ export function VoiceCallStrip(props: {
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root
-        variant={call.error ? "error" : form === "waiting" ? "warning" : "default"}
+        variant={
+          call.error || call.turnFailure ? "error" : form === "waiting" ? "warning" : "default"
+        }
       >
         <ComposerBanner.Row>
           <ComposerBanner.Icon>
@@ -72,6 +74,13 @@ export function VoiceCallStrip(props: {
               <span className="min-w-0 truncate">{errors[call.error]}</span>
             ) : (
               <span className="flex min-w-0 flex-col">
+                {call.turnFailure ? (
+                  <span role="status">
+                    {call.turnFailure === "turn_timeout"
+                      ? gt("The voice reply timed out. Try speaking again.")
+                      : gt("The voice turn failed. Try speaking again.")}
+                  </span>
+                ) : null}
                 {captions.length === 0 ? (
                   <span className="text-muted-foreground">{phaseLabel}</span>
                 ) : (

@@ -8,7 +8,7 @@ from voice.segmentation.contract import (Correction, CorrectionMode, Decisions, 
 from voice.segmentation.spans import clause_segments
 from voice.segmentation.tasks import Orchestrator, Status
 from voice.tools.registry import ToolChoice
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 
 
 def decide(sid, kind="request", ready="dispatch_now", depends=None, corrects=None, side_effect=False, tool=None):

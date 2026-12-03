@@ -18,7 +18,7 @@ The built-in persona narrates the task before answering ("The task is to find ou
 
 The laptop runs `voice/live/client.py` and nothing else. It sends 16 kHz mono PCM16 in 20 ms frames and plays what comes back.
 
-The Desktop runs `python -m voice.live.server`. It starts llama-server with LFM3 and three slots (voice, ASR, tools), opens the real weather and time tools, and listens on its Tailscale address. Each turn goes through the same `run_clip` that the recorded-clip runs use, with the `gated` end-of-turn design.
+The Desktop runs `python -m voice.live.server`. It starts llama-server with LFM3 and three slots (voice, ASR, reply), and listens on its Tailscale address. Dev lookups are off by default; `--tools live` enables real weather and time lookups for diagnostics. Each turn goes through the same `run_clip` that the recorded-clip runs use, with the `gated` end-of-turn design.
 
 | File                         | What it does                                                                                                                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -87,6 +87,7 @@ Timing, measured in the same run. Turn end to first audio was 0.47 to 0.62 s, me
 
 - The server binds to `tailscale ip -4`, and `check_bind` refuses any address outside 100.64.0.0/10 other than loopback. It never binds 0.0.0.0 or the LAN. Both refusals were run by hand at this head (measured: `--host 0.0.0.0` and `--host 192.168.1.5` each exit 1 with "refusing to bind").
 - Every connection needs the `X-Voice-Secret` header. The secret is 64 hex characters made once in `$VOICE_HOME/live/secret`, read in-process, and never printed. A connection with an `Origin` header is refused, so a web page cannot reach it. One client at a time. A second gets close code 1013.
+- The server restricts the secret and its directory to the account running it. It tightens existing permissions without changing the secret. If other accounts may already have read it, stop the server, delete the old secret, restart, and update each client's copy.
 - The laptop zip carries the secret. `tailscale file cp` sends it over the tailnet to Mason's own device.
 - The loopback's socket RTT was 0.5 ms median over 15 pings, max 0.7 ms, at the current head (measured). The previous head measured 0.6 ms over 28 pings. `tailscale ping omen-laptop` answered in 5 ms over a direct LAN path (measured on 2026-11-16). So the tailnet adds about 5 ms of round trip when both machines are on the same LAN, not a WAN figure (inferred).
 - Mason's audio goes only from the laptop to the Desktop. Each turn's input audio, reply audio and JSON record go under `$VOICE_HOME/evidence/live/<start time>/`. The client's log and the reply audio it got go under `$VOICE_HOME/live-client/` on the laptop. None of it is in git. The decider gets the transcript text only, as in every prototype run.
@@ -152,8 +153,8 @@ The command below repeats the current-head run. An ordinary `voice-live` lease i
 export VOICE_ENV_FILE=<path to the .env that holds OPENROUTER_API_KEY>
 python ~/.gpu/gpu_lease.py run --holder voice-live --purpose "live loopback on the gated head" --max-minutes 30 -- \
   python <path to quiet_run.py> --holder voice-live --max-minutes 20 -- \
-  "$VOICE_HOME/venv-lfm3/Scripts/python" -m voice.live.server --host 127.0.0.1 --max-minutes 18 \
-  --out "$VOICE_HOME/evidence/live/loopback-gated"
+  "$VOICE_HOME/venv-lfm3/Scripts/python" -m voice.live.server --host 127.0.0.1 --max-minutes 18 --tools live \
+  --evidence --out "$VOICE_HOME/evidence/live/loopback-gated"
 
 # second terminal, once the server prints its address
 "$VOICE_HOME/venv-live-client/Scripts/python" voice/live/client.py \
@@ -200,7 +201,7 @@ If silence detection misbehaves, add `--ptt` and press Enter to start and stop t
 
 **Swap the prompt.** Write Mason's chosen persona to `$VOICE_HOME/live/prompt.txt`. The next turn uses it, on a new voice session seeded with the call so far. The record names the file and its hash. Delete the file to go back to the built-in persona.
 
-**Stop everything.** Press Ctrl+C in the laptop window. On the Desktop, press Ctrl+C in the server window, or run `touch "$VOICE_HOME/live/STOP"`. The server stops llama-server and the MCP time server on the way out, and the lease ends with it. Check with `python ~/.gpu/gpu_lease.py status`. A run started with `--stop-file PATH` watches that file instead, so a worker's check cannot stop Mason's demo.
+**Stop everything.** Press Ctrl+C in the laptop window. On the Desktop, press Ctrl+C in the server window, or run `touch "$VOICE_HOME/live/STOP"`. The server stops llama-server and, if it started one, the MCP time server; the lease ends with it. Check with `python ~/.gpu/gpu_lease.py status`. A run started with `--stop-file PATH` watches that file instead, so a worker's check cannot stop Mason's demo.
 
 ## Runbook for a call with T3
 

@@ -3,6 +3,9 @@ import base64
 import contextlib
 import inspect
 import json
+import os
+import stat
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -15,7 +18,7 @@ import websockets
 from websockets.asyncio.server import serve
 
 from voice.live import server
-from voice.live.t3_tasks import T3Tasks
+from voice.live.t3_tasks import T3Registry, T3Tasks
 from voice.live.tests.test_endpoint import noise, tone
 from voice.live.tests.test_t3_tasks import FakeText, worded
 from voice.prototype import run as prototype_run
@@ -179,7 +182,7 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
         args = SimpleNamespace(silence_ms=700, start_ms=100, preroll_ms=300, floor_dbfs=-50.0, margin_db=10.0,
                                max_turn_s=30.0, prompt=Path(self.tmp.name) / "prompt.txt", delay=4.0,
                                segmenter="hybrid", snapshot="reply",
-                               recall="note")
+                               recall="note", evidence=True)
         self.live = server.Live(args, "ws://unused", decider=None, tools=None, out=Path(self.tmp.name),
                                 secret=SECRET)
         self.patch = mock.patch.object(server, "run_clip", fake_run_clip)
@@ -319,7 +322,9 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
                         done = await self.until(ws, "turn_done", log)
                         self.assertEqual(done["turn"], seed)
                         if seed == 2:
-                            self.assertIn("closed while waiting", done["error"])
+                            self.assertEqual(done["error"], "turn_failed")
+                            failed = json.loads((Path(self.tmp.name) / "turn_002.json").read_text())
+                            self.assertIn("closed while waiting", failed["error"])
                         else:
                             self.assertIsNone(done["error"])
                     self.assertIn("audio", log)
@@ -1320,6 +1325,23 @@ class DefaultsTest(unittest.TestCase):
             server.main()
         self.assertEqual(main_async.call_args.args[0].snapshot, "note")
 
+    def test_the_public_server_defaults_to_no_dev_lookups(self):
+        with mock.patch("sys.argv", ["server", "--t3", "on"]), \
+                mock.patch.object(server, "main_async", new=mock.Mock()) as start, \
+                mock.patch.object(server.asyncio, "run"):
+            server.main()
+        self.assertEqual(start.call_args.args[0].tools, "off")
+
+    def test_off_starts_no_mcp_process_and_keeps_t3_tools(self):
+        with (mock.patch("subprocess.Popen", side_effect=AssertionError("unexpected MCP process")) as spawn,
+              server.tool_profile("off") as base):
+            self.assertEqual(set(base.choices()), {"none"})
+            tools = T3Registry(base)
+            self.assertIn("t3_ask", tools.choices())
+            self.assertIsNone(tools.dispatch("What's the weather in Denver tomorrow?").call)
+            self.assertIsNone(tools.dispatch("What time is it in Denver?").call)
+        spawn.assert_not_called()
+
     def test_the_note_persona_is_the_default_without_a_prompt_file(self):
         self.assertEqual(server.load_persona(None, server.NOTE_PERSONA), (server.NOTE_PERSONA, "built-in default"))
 
@@ -1344,6 +1366,84 @@ class BindTest(unittest.TestCase):
             first = server.shared_secret(path)
             self.assertEqual(len(first), 64)
             self.assertEqual(server.shared_secret(path), first)
+
+    def assert_secret_is_private(self, path):
+        if os.name == "nt":
+            for target in (path.parent, path):
+                result = subprocess.check_output(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                     "$acl = Get-Acl -LiteralPath $env:VOICE_ACL_TEST_PATH; "
+                     "$acl.GetSecurityDescriptorSddlForm('Access'); "
+                     "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
+                    env={**os.environ, "VOICE_ACL_TEST_PATH": str(target)}, text=True,
+                )
+                dacl, sid = result.splitlines()
+                self.assertRegex(dacl, rf"^D:P(?:AI)?\(A;(?:OICI)?;FA;;;{sid}\)$")
+        else:
+            self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
+    def test_new_secret_is_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            umask = os.umask(0o022)
+            try:
+                server.shared_secret(path)
+            finally:
+                os.umask(umask)
+            self.assert_secret_is_private(path)
+
+    def test_existing_secret_is_made_private_without_changing_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            path.parent.mkdir()
+            path.write_text("a" * 64, encoding="utf-8")
+            if os.name == "nt":
+                subprocess.run(["icacls", str(path), "/grant", "*S-1-5-32-545:R"],
+                               capture_output=True, check=True)
+            else:
+                path.parent.chmod(0o755)
+                path.chmod(0o644)
+            self.assertEqual(server.shared_secret(path), "a" * 64)
+            self.assert_secret_is_private(path)
+
+    def test_empty_secret_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            path.parent.mkdir()
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "Voice secret file is empty"):
+                server.shared_secret(path)
+
+    def test_secret_creation_can_be_retried_after_a_permission_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live" / "secret"
+            windows = os.name == "nt"
+            name = "_restrict_windows_secret_path" if windows else "_restrict_posix_secret_path"
+            restrict = getattr(server, name)
+
+            def fail_for_secret(*args, **kwargs):
+                if args[0 if windows else 1] == path:
+                    raise PermissionError("could not restrict the secret")
+                return restrict(*args, **kwargs)
+
+            with mock.patch.object(server, name, side_effect=fail_for_secret):
+                with self.assertRaisesRegex(PermissionError, "could not restrict the secret"):
+                    server.shared_secret(path)
+
+            self.assertFalse(path.exists())
+            self.assertEqual(len(server.shared_secret(path)), 64)
+            self.assert_secret_is_private(path)
+
+    def test_secret_storage_owned_by_another_user_is_rejected(self):
+        if os.name == "posix":
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "live" / "secret"
+                path.parent.mkdir()
+                with mock.patch.object(os, "geteuid", return_value=os.geteuid() + 1):
+                    with self.assertRaises(PermissionError):
+                        server.shared_secret(path)
+                self.assertFalse(path.exists())
 
     def test_the_prompt_file_replaces_the_default(self):
         with tempfile.TemporaryDirectory() as tmp:

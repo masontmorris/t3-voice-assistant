@@ -34,14 +34,15 @@ stated question only about a free reply. It prints one row per scenario and exit
 set takes about 13 minutes and about 100 hosted decider calls (under a cent); a scenario whose first run fails gets
 a second only when its rule allows it. `--long` adds four more scenarios (about 12 minutes more), `--only ID` runs some,
 and `--spread N` runs each scenario N times unless it errors. `python -m voice.live.scenarios list` shows the rules.
+Dev lookups replay recorded responses by default; use `--tools live` only to diagnose the real endpoints.
 
 | Scenario                            | Rule   | Baseline reason                                                                                                                                |
 | ----------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `speak-over`                        | 1 of 1 | 9 of 9; the words said over a question are answered (2 of 3 before).                                                                           |
 | `approval-claim`                    | 1 of 1 | The title-first app direction was heard in all three runs of the latest spread.                                                                |
 | `thread-lines`                      | 1 of 1 | The thread-status replies consistently used checked lines.                                                                                     |
-| `follow-up`                         | 1 of 1 | The follow-up kept the city. The forecast-date fault is marked.                                                                                |
-| `withdrawn-question`                | 1 of 1 | 4 of 5, the which question asked in 5 of 5 with a twin pair the caller's words fit equally; the miss asked it again after "never mind".     |
+| `follow-up`                         | 1 of 1 | The follow-up keeps the city and advances the forecast by one day.                                                                             |
+| `withdrawn-question`                | 1 of 1 | 4 of 5, the which question asked in 5 of 5 with a twin pair the caller's words fit equally; the miss asked it again after "never mind".        |
 | `news-permission`                   | 1 of 2 | 3 of 3, no fallback; a new thread is named by its project, not its title.                                                                      |
 | `approve-waiting`                   | 1 of 2 | XFAIL 3 of 3: the gate refuses the sandbox's one approval command (marked).                                                                    |
 | `deny-waiting`                      | 1 of 2 | 3 of 3, judged line and T3's recorded decision.                                                                                                |
