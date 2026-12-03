@@ -1,13 +1,9 @@
 /// <reference lib="dom" />
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a scripted voice server for the browser's call
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off globalFetch:off -- a scripted voice server, plain Node like the call it answers
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a scripted voice server for the browser's call
 import * as NodeFSP from "node:fs/promises";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a scripted voice server for the browser's call
 import * as NodeHttp from "node:http";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a scripted voice server for the browser's call
 import type * as NodeNet from "node:net";
-// @effect-diagnostics-next-line nodeBuiltinImport:off - a scripted voice server for the browser's call
 import * as NodePath from "node:path";
 
 import { expect } from "e2e";
