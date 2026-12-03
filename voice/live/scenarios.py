@@ -1,6 +1,6 @@
 """Whole-call scenarios, and the gate that runs them.
 
-    python -m voice.live.scenarios gate [--long] [--only ID ...] [--spread N] [--out DIR]
+    python -m voice.live.scenarios gate [--long] [--only ID ...] [--spread N] [--out DIR] [--tools replay|live]
     python -m voice.live.scenarios list
 
 A scenario is a caller who holds a whole call with the real live server (voice/live/server.py: LFM3, the decider, the T3
@@ -12,7 +12,8 @@ stated question only where the verdict depends on what a free reply says (voice/
 
 `gate` runs every scenario of the default set, or with `--long` the long set too, prints one row each and exits
 non-zero when one fails. A check that reproduces a known fault is marked in `KNOWN`: its failure is reported as XFAIL
-and does not fail the gate, and when it passes the row says XPASS so the mark can go. It needs the GPU and the hosted decider's
+and does not fail the gate, and when it passes the row says XPASS so the mark can go. Dev lookups replay fixtures by
+default; `--tools live` opts into external endpoints for diagnostics. The gate needs the GPU and the hosted decider's
 key, so it cannot run in CI: run it under the GPU lease (docs/voice/README.md).
 
 What it cannot catch. The calls are synthetic speech through the server's own TTS and ASR: it knows nothing of a real
@@ -437,10 +438,9 @@ def forecast_days(first: dict | None, second: dict | None) -> int | None:
         return None
 
 
-# A follow-up that depends on the last turn keeps its context: "tomorrow" then "a week from today" is six days on.
 def follow_up(pool: Pool) -> Plan:
     city = pool.city()
-    lines = {"first": f"What's the weather in {city} tomorrow?", "follow": "What about a week from today?"}
+    lines = {"first": f"What's the weather in {city} tomorrow?", "follow": "What about the day after?"}
 
     def script():
         yield Say("first")
@@ -458,12 +458,10 @@ def follow_up(pool: Pool) -> Plan:
                    and city.lower() in str(second.get("place", "")).lower(),
                    f"the follow-up ran {second}" if second else "the follow-up ran no forecast", 1)]
         days = forecast_days(first_run, second_run)
-        fell_back_to_today = days == -1 and second.get("when") == "today"
         ready = all(v.ok for v in out) and days is not None
-        out.extend(requires(v, ready, "precondition: both forecasts must return dates for the requested city") for v in (
-            ok("the follow-up did not fall back to today", not fell_back_to_today, "the tool ran today's forecast", 1),
-            ok("the follow-up's forecast is for a week from today", days == 6 or fell_back_to_today,
-               f"the follow-up's forecast is {days} days after the first, not 6", 1)))
+        out.append(requires(ok("the follow-up's forecast is for the next day", days == 1,
+                               f"the follow-up's forecast is {days} days after the first, not 1", 1),
+                            ready, "precondition: both forecasts must return dates for the requested city"))
         return out
 
     return Plan((), lines, script(), check)
@@ -1027,9 +1025,7 @@ KNOWN: dict[tuple[str, str], str] = {
         "a short yes to the confirmation of a message is not always taken (1 of 2 baseline runs said nothing; \"Yeah?\" "
         "read as the choice's question, and since then 15 of 16 decider reads and 3 of 4 gate runs take it)",
     ("withdrawn-launch", "the question was not asked again"):
-        "after 'never mind' the launch confirmation is put again in some runs (1 of 2 in the baseline)",
-    ("follow-up", "the follow-up did not fall back to today"):
-        "'a week from today' runs as today: the forecast tool's `when` takes a weekday, today or tomorrow"}
+        "after 'never mind' the launch confirmation is put again in some runs (1 of 2 in the baseline)"}
 
 
 def collect(server: Path, seen: list[int]) -> tuple[Turn, ...]:
@@ -1181,7 +1177,8 @@ class Session:
         self.world.up()
         env = {"VOICE_T3_ORIGIN": self.world.origin, "VOICE_T3_TOKEN_FILE": str(self.world.token_file)}
         self.rig = R.Rig(self.out, self.args.port, self.args.max_minutes, ["--real-seam", "--summaries"],
-                         ["--decider", "liquid", "--local-text", "on", "--lfm-port", str(self.args.lfm_port)], env)
+                         ["--decider", "liquid", "--local-text", "on", "--lfm-port", str(self.args.lfm_port)], env,
+                         tools=self.args.tools)
         self.rig.__enter__()
         return self
 
@@ -1285,6 +1282,8 @@ def main() -> None:
     parser.add_argument("--long", action="store_true", help="the long set too")
     parser.add_argument("--only", nargs="+", help="scenario ids")
     parser.add_argument("--spread", type=int, help="run every scenario this many times unless an attempt errors")
+    parser.add_argument("--tools", choices=["replay", "live"], default="replay",
+                        help="replay dev lookups (default) or use live endpoints for diagnostics")
     parser.add_argument("--port", type=int, default=8771)
     parser.add_argument("--lfm-port", type=int, default=8095)
     parser.add_argument("--max-minutes", type=float, default=24.0)

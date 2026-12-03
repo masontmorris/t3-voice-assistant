@@ -15,7 +15,7 @@ from unittest import mock
 from voice.prototype import run as prototype
 from voice.prototype.tests import isolate_decider_cache
 from voice.prototype.tests.test_run_shared_session import CLOCK, FakeSession
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 
 
 def pick(choice, question, confidence=0.9):

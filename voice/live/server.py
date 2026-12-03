@@ -24,8 +24,9 @@ whose `environment` is not the seam's with CLOSE_OTHER_ENVIRONMENT, and one to a
 own and those is refused before the handshake.
 
 Each turn runs `voice.prototype.run.run_clip` with the task gate and LFM3's end-of-utterance authority (injection (c),
-the hybrid segmenter, the `gated` default from `voice/main`): live ASR, the segmenter and decider, the task service
-with real weather and time lookups, the snapshot, and the reply. The endpointer in endpoint.py ends a turn after
+the hybrid segmenter, the `gated` default from `voice/main`): live ASR, the segmenter and decider, the task service,
+the snapshot, and the reply. Dev lookups are off unless `--tools replay` or `--tools live` is given.
+The endpointer in endpoint.py ends a turn after
 --silence-ms of silence, or, with `--eou audio`, as soon as the local d1-Omni-2B says the person has finished
 (voice/live/eou_audio.py), and never later than --silence-ms. With `--eou smart` the CPU model Smart Turn
 (voice/live/eou_smart_turn.py) can instead hold a turn open past --silence-ms, to 2 s, when it hears a mid-thought pause.
@@ -143,7 +144,8 @@ from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S, Claim
 from voice.t3.verify import Decider as SpeechDecider
 from voice.t3.verify import default_decider as default_speech_decider
 from voice.prototype.segmenter import SEGMENTERS, use_decider_cache
-from voice.tools.registry import open_registry
+from voice.tools.registry import Registry, open_registry
+from voice.tools.replay import replay_registry
 
 LIVE_HOME = VOICE_HOME / "live"
 SECRET_FILE = LIVE_HOME / "secret"
@@ -1381,6 +1383,16 @@ async def watch_lag(limit_s=1.0):
         woke = now
 
 
+def tool_profile(profile, lock=None):
+    if profile == "live":
+        return open_registry(lock=lock)
+    if profile == "replay":
+        return nullcontext(replay_registry(default_place=None)[0])
+    if profile == "off":
+        return nullcontext(Registry([]))
+    raise ValueError(f"unknown tool profile: {profile}")
+
+
 async def main_async(args):
     host = check_bind(args.host or tailscale_ipv4())
     secret = shared_secret()
@@ -1393,7 +1405,7 @@ async def main_async(args):
     # few hundred tokens of its share (measured: n_ctx_slot = 11008 in the recorded call's llama-server log).
     lfm_args = ("-c", str(args.lfm_ctx), "-kvu")
     cloud_lock = threading.Lock()
-    tools_context = nullcontext() if args.mock_tools else open_registry(lock=cloud_lock)
+    tools_context = nullcontext() if args.mock_tools else tool_profile(args.tools, lock=cloud_lock)
     eou_mode, eou_port = getattr(args, "eou", "silence"), getattr(args, "eou_port", eou_audio.PORT)
     eou_context = eou_audio.server(eou_port, out / "eou-server.log") if eou_mode == "audio" else nullcontext()
     async with AsyncExitStack() as stack:
@@ -1561,6 +1573,8 @@ def main():
                              "question asks about, as the newest item before the reply (note, default)")
     parser.add_argument("--decider", choices=["liquid", "cloud", "d1"], default=default_decider())
     parser.add_argument("--delay", type=float, default=4.0, help="seconds a mock task takes (default 4)")
+    parser.add_argument("--tools", choices=["off", "replay", "live"], default="off",
+                        help="dev lookups: disabled (default), recorded fixtures, or live endpoints")
     parser.add_argument("--mock-tools", action="store_true", help="no real lookups: every task runs on the mock")
     parser.add_argument("--t3", choices=["off", "on"], default="off",
                         help="on: the decider may pick t3_start, t3_ask, t3_tell and t3_stop, which run on the fork's "

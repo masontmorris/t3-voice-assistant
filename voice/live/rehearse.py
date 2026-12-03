@@ -12,8 +12,8 @@ The score is threads started, of N calls shaped like the call this lane is fixin
 renders each call's turns with the server's own TTS, and sends them with the WAV client (to a null output, so nothing plays), one call
 after another on one server. Each call is two chat turns, a long hesitant request, a yes, a question about the thread,
 and a yes to the thread being confirmed. The server is the real one (voice/live/server.py: LFM3, the segmenter and
-decider, the T3 task service, the call-voice relay, the checks); only the seam it reads T3 through is scripted
-(voice/t3/fakes.py), so a launch starts nothing and costs nothing.
+decider, the T3 task service, the call-voice relay, the checks). The T3 seam is scripted (voice/t3/fakes.py), so a
+launch starts nothing and costs nothing. Dev lookups replay fixtures unless overridden by `-- --tools live`.
 
 Calls 1 to 5 are the visible half, 6 to 10 the first held-out half (A), 11 to 15 a second one (B), written after A had
 been looked at for causes, and 16 to 20 a third (C), written after B had been run. Each was written once; fixes are
@@ -622,7 +622,7 @@ class Rig:
     """The live server as a child process, up for as many calls as a drive makes, and gone when the drive ends. A
     file `STOP` in `out` ends it, as it does for every serve."""
 
-    def __init__(self, out, port, max_minutes, flags=(), rest=(), env=None):
+    def __init__(self, out, port, max_minutes, flags=(), rest=(), env=None, *, tools="replay"):
         out.mkdir(parents=True, exist_ok=True)
         self.out, self.port = out, port
         self.env = dict(os.environ, VOICE_T3_JOURNAL=str(out / "t3-journal.json"), VOICE_AGENT="off",
@@ -631,7 +631,7 @@ class Rig:
         self.command = [sys.executable, "-u", "-m", "voice.live.rehearse", "serve", "--out", str(out), *flags, "--",
                         "--host", "127.0.0.1", "--port", str(port), "--t3", "on", "--snapshot", "note",
                         "--max-minutes", str(max_minutes), "--out", str(out / "server"), "--stop-file", str(self.stop),
-                        "--decider-cache", str(out / "decider-cache"), *rest]
+                        "--decider-cache", str(out / "decider-cache"), "--tools", tools, *rest]
         self.ready, self.lines, self.child = threading.Event(), [], None
 
     def __enter__(self):

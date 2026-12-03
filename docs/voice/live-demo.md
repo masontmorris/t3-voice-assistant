@@ -18,7 +18,7 @@ The built-in persona narrates the task before answering ("The task is to find ou
 
 The laptop runs `voice/live/client.py` and nothing else. It sends 16 kHz mono PCM16 in 20 ms frames and plays what comes back.
 
-The Desktop runs `python -m voice.live.server`. It starts llama-server with LFM3 and three slots (voice, ASR, tools), opens the real weather and time tools, and listens on its Tailscale address. Each turn goes through the same `run_clip` that the recorded-clip runs use, with the `gated` end-of-turn design.
+The Desktop runs `python -m voice.live.server`. It starts llama-server with LFM3 and three slots (voice, ASR, reply), and listens on its Tailscale address. Dev lookups are off by default; `--tools live` enables real weather and time lookups for diagnostics. Each turn goes through the same `run_clip` that the recorded-clip runs use, with the `gated` end-of-turn design.
 
 | File                         | What it does                                                                                                                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -152,7 +152,7 @@ The command below repeats the current-head run. An ordinary `voice-live` lease i
 export VOICE_ENV_FILE=<path to the .env that holds OPENROUTER_API_KEY>
 python ~/.gpu/gpu_lease.py run --holder voice-live --purpose "live loopback on the gated head" --max-minutes 30 -- \
   python <path to quiet_run.py> --holder voice-live --max-minutes 20 -- \
-  "$VOICE_HOME/venv-lfm3/Scripts/python" -m voice.live.server --host 127.0.0.1 --max-minutes 18 \
+  "$VOICE_HOME/venv-lfm3/Scripts/python" -m voice.live.server --host 127.0.0.1 --max-minutes 18 --tools live \
   --out "$VOICE_HOME/evidence/live/loopback-gated"
 
 # second terminal, once the server prints its address
@@ -200,7 +200,7 @@ If silence detection misbehaves, add `--ptt` and press Enter to start and stop t
 
 **Swap the prompt.** Write Mason's chosen persona to `$VOICE_HOME/live/prompt.txt`. The next turn uses it, on a new voice session seeded with the call so far. The record names the file and its hash. Delete the file to go back to the built-in persona.
 
-**Stop everything.** Press Ctrl+C in the laptop window. On the Desktop, press Ctrl+C in the server window, or run `touch "$VOICE_HOME/live/STOP"`. The server stops llama-server and the MCP time server on the way out, and the lease ends with it. Check with `python ~/.gpu/gpu_lease.py status`. A run started with `--stop-file PATH` watches that file instead, so a worker's check cannot stop Mason's demo.
+**Stop everything.** Press Ctrl+C in the laptop window. On the Desktop, press Ctrl+C in the server window, or run `touch "$VOICE_HOME/live/STOP"`. The server stops llama-server and, if it started one, the MCP time server; the lease ends with it. Check with `python ~/.gpu/gpu_lease.py status`. A run started with `--stop-file PATH` watches that file instead, so a worker's check cannot stop Mason's demo.
 
 ## Runbook for a call with T3
 

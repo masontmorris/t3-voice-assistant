@@ -135,8 +135,11 @@ class Registry:
         self.agent, self.tool_threshold, self.default_place = agent, tool_threshold, default_place
 
     def choices(self):
-        """The tool question's options: every registered tool with its line, the general worker, and `none`."""
-        return {tool.name: tool.line for tool in self.tools.values()} | {GENERAL: GENERAL_LINE, NONE: NONE_LINE}
+        """The tool question's options: registered tools, the worker option when tools are in use, and `none`."""
+        choices = {tool.name: tool.line for tool in self.tools.values()}
+        if choices or self.agent is not None:
+            choices[GENERAL] = GENERAL_LINE
+        return choices | {NONE: NONE_LINE}
 
     def dispatch(self, instruction, earlier=None, context=None, choice=None, corrected=None):
         """The tool that carries out a task: the call a correction of an earlier task runs, else the decider's choice

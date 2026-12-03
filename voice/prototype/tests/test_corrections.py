@@ -17,7 +17,7 @@ from voice.prototype.tasks import MockTaskService, Run, amended
 from voice.prototype.tests import isolate_decider_cache
 from voice.prototype.tests.test_run_shared_session import CLOCK, FakeSession, Scripted, Source, heard_by
 from voice.segmentation.hybrid import HybridSegmenter
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 
 DEMO = ("What's the weather in Denver tomorrow?", "And what about Saturday?")
 ASK_PCM = b"\x02\x00" * 480
