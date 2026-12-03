@@ -431,8 +431,15 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
     if len(_SENTENCE.findall(form if form[-1] in ".!?" else form + ".")) > MAX_SENTENCES_PER_ACT * len(acts):
         problems.append("too long")
     names = [v for a in acts for name in _NAMES if name in a.slots for v in _named_values(a.slots[name])]
-    quoted = [_word_spans(match[1]) for match in _QUOTED.finditer(text)]
-    if any(re.search(f"{_QUOTE}{re.escape(name)}{_QUOTE}", text, re.IGNORECASE) for name in names) or any(
+    intrinsic_quotes = [match.span() for name in names if re.search(_QUOTE, name)
+                        for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)]
+
+    def added_quotes(match: re.Match) -> bool:
+        return not any(start <= match.start() and match.end() <= end for start, end in intrinsic_quotes)
+
+    quoted = [_word_spans(match[1]) for match in _QUOTED.finditer(text) if added_quotes(match)]
+    if any(added_quotes(match) for name in names
+           for match in re.finditer(f"{_QUOTE}{re.escape(name)}{_QUOTE}", text, re.IGNORECASE)) or any(
         span[-1] == words[-1] and all(word in _ARTICLES for word, _, _ in words[:len(words) - len(span)])
         for words in quoted for a in acts if "thread" in a.slots for name in _named_values(a.slots["thread"])
         for span in _matching_spans(words, name, thread=True)

@@ -198,6 +198,13 @@ class NamesInTheForm(unittest.TestCase):
                 self.assertIn("quotes around a name", check(line, [stop]))
         self.assertEqual(check('Should I stop Polish Main Menu after it says "done"?', [stop]), [])
 
+    def test_quotes_in_the_stored_title_are_not_added_quotes(self):
+        title = "The “Save As”"
+        stop = act(Kind.CONFIRM_STOP, thread=title)
+        self.assertEqual(check(f"Should I stop {title}?", [stop]), [])
+        self.assertIn("quotes around a name", check('Should I stop “Save As”?', [stop]))
+        self.assertIn("quotes around a name", check(f'Should I stop "{title}"?', [stop]))
+
     def test_title_spans_survive_unicode_lowercase_expansion(self):
         status = act(Kind.THREAD_STATUS, thread="Can the İstanbul Menu Load?", status="finished")
         for title in ("Can the İstanbul Menu Load?", "Can İstanbul Menu Load?"):
