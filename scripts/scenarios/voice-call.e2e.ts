@@ -131,6 +131,8 @@ function scriptedVoiceServer(onRecord: (lines: ReadonlyArray<Line>) => Promise<v
     hello: () => hello,
     startedAt: () => startedAt,
     heard: heardText,
+    /** Microphone PCM bytes the browser has sent across every call. */
+    micTotal: () => micBytes,
     /** Waits for the browser to send `bytes` of microphone PCM since the last call. */
     micAudio: async (bytes: number) => {
       const target = micBytes + bytes;
@@ -404,8 +406,10 @@ test(
       await expect(screen.getByText("The voice server ended the call.")).toBeVisible();
       await screen.getByRole("button", "Dismiss").click();
 
-      // Microphone refused: the browser never reaches the voice server.
+      // Microphone refused: the call is accepted before the microphone opens, so the voice server
+      // hears the hello, but no audio follows.
       voice.set("answer");
+      const micBefore = voice.micTotal();
       await browser.evaluate(() => {
         (window as unknown as { __voiceMicDenied?: boolean }).__voiceMicDenied = true;
         return null;
@@ -414,7 +418,8 @@ test(
       await expect(
         screen.getByText("Microphone access is blocked", { exact: false }),
       ).toBeVisible();
-      expect(voice.hello()).toBeNull();
+      expect(voice.hello()?.thread).toBe(callThread.threadId);
+      expect(voice.micTotal()).toBe(micBefore);
       await app.screenshot("refusals");
     } finally {
       voice.server.closeAllConnections();
