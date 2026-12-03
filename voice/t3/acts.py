@@ -341,8 +341,8 @@ def _matching_spans(have: list[tuple[str, int, int]], value: str, *, thread: boo
         i = end
 
 
-def masked(text: str, value: str, *, thread: bool = False) -> str:
-    """`text` with each occurrence of `value` replaced by "x". A name is said as given up to punctuation, so its
+def masked(text: str, value: str, *, thread: bool = False, replacement: str = "x") -> str:
+    """`text` with each occurrence of `value` replaced. A name is said as given up to punctuation, so its
     own punctuation (a clipped title's ellipsis, the stops inside a spoken request) is not the line's. Only the
     value's own characters are masked: a character the value does not have, between or after its words, stays for
     the form checks to judge."""
@@ -358,7 +358,7 @@ def masked(text: str, value: str, *, thread: bool = False) -> str:
                 following = spans[k + 1][1]
                 if all(c.isspace() or c in own for c in text[end:following]):
                     continue
-                out += [text[at:start], "x"]
+                out += [text[at:start], replacement]
                 at, start = end, following
                 continue
             if trail and set(trail.group()) <= set(_DOTS):
@@ -366,7 +366,7 @@ def masked(text: str, value: str, *, thread: bool = False) -> str:
                     end += 1
             elif trail and text.startswith(trail.group(), end):
                 end += len(trail.group())
-            out += [text[at:start], "x"]
+            out += [text[at:start], replacement]
             at = end
     return "".join(out) + text[at:]
 
@@ -478,13 +478,18 @@ def field_names(line: str, acts: Iterable[Act], vocabulary: frozenset[str]) -> l
 def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str], *,
                 other_names: Iterable[str] = ()) -> list[str]:
     """Match known titles on token boundaries. Longer explicit titles take precedence, but a spoken variant of a
-    thread title cannot claim another known title."""
-    slots = [normalise(value) for act in acts for slot in act.slots.values() for value in _named_values(slot)]
+    thread title cannot claim another known title. Verbatim messages are not the draft's own wording."""
+    message_boundary = "\0"
+    for act in acts:
+        if "message" in act.slots:
+            line = masked(line, act.slots["message"], replacement=message_boundary)
+    wording = line.split(message_boundary)
+    slots = [normalise(value) for act in acts for key, slot in act.slots.items() if key != "message"
+             for value in _named_values(slot)]
     explicit = {normalise(value) for act in acts for key in ("thread", "project", "available", "candidates", "begun_in")
                 if key in act.slots for value in _named_values(act.slots[key])}
-    words = _word_spans(line)
     threads = {normalise(value) for act in acts if "thread" in act.slots for value in _named_values(act.slots["thread"])}
-    variants = {" ".join(word for word, _, _ in span) for title in threads
+    variants = {" ".join(word for word, _, _ in span) for words in map(_word_spans, wording) for title in threads
                 for span in _matching_spans(words, title, thread=True)}
     known_threads = {normalise(name): name for name in known_names if name}
     candidates = {normalise(name): name for name in other_names if name} | known_threads
@@ -494,7 +499,7 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str], *,
     explicit.update(aliases - ambiguous)
     for name in explicit | ambiguous:
         candidates.setdefault(name, name)
-    text = f" {normalise(line)} "
+    text = " " + f" {message_boundary} ".join(normalise(part) for part in wording) + " "
     problems = []
     for key in sorted(candidates, key=lambda name: (-len(name), name)):
         if not key:

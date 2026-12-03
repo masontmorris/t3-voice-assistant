@@ -185,6 +185,21 @@ class NamesInTheForm(unittest.TestCase):
         self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
         self.assertEqual(check_names("Should I stop Polish Main Menu?", (stop,), [selected, "Main Menu"]), [])
 
+    def test_followup_message_is_not_the_drafts_own_wording(self):
+        selected = "Polish the Main Menu"
+        project = "Polish Main Menu"
+        tell = act(Kind.CONFIRM_TELL, thread=selected, message=f"check {project} and Settings")
+        known = [selected, "Polish a Main Menu", "Settings", "X", "before after"]
+        line = f'Should I tell {selected}, "check {project} and Settings"?'
+        self.assertEqual(check(line, [tell]), [])
+        self.assertEqual(check_names(line, (tell,), known, other_names=[project]), [])
+        self.assertEqual(check_names(f'Should I tell {project}, "check {project} and Settings"?',
+                                     (tell,), known, other_names=[project]), ["ambiguous title: polish main menu"])
+        self.assertEqual(check_names(f'{line} What about Settings?', (tell,), known, other_names=[project]),
+                         ["unlisted title: Settings"])
+        self.assertEqual(check_names(f'before "check {project} and Settings" after', (tell,), known,
+                                     other_names=[project]), [])
+
     def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
         status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
