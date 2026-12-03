@@ -355,6 +355,14 @@ def says(line: str, value: str) -> bool:
     return bool(want) and f" {want} " in f" {normalise(line)} "
 
 
+def says_thread_title(line: str, value: str) -> bool:
+    def without_articles(text: str) -> str:
+        return " ".join(word for word in _words(text) if word not in {"a", "an", "the"})
+
+    title = without_articles(value)
+    return says(line, value) or (bool(title) and f" {title} " in f" {without_articles(line)} ")
+
+
 def _named_values(value) -> list[str]:
     if isinstance(value, (list, tuple)):
         return [str(item) for item in value]
@@ -403,8 +411,9 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
     for a in acts:
         for name in RULES[a.kind].named:
             if name in a.slots:
+                mentions = says_thread_title if name == "thread" else says
                 for value in _named_values(a.slots[name]):
-                    if not says(text, value):
+                    if not mentions(text, value):
                         problems.append(f"{a.kind.value} {name} missing: {value}")
     for a in acts:
         # "The second one" is read against the order the options were stored in, so they are told in that order.

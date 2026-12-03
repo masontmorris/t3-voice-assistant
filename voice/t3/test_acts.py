@@ -142,6 +142,23 @@ CLIPPED = "So, uh, I want to get some work going on, uhm, a small project. A too
 
 
 class NamesInTheForm(unittest.TestCase):
+    def test_a_thread_title_can_be_said_without_its_articles(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        for line in (
+            "The Polish Main Menu thread is finished and its todo list fixture is complete.",
+            "POLISH,   A MAIN MENU is finished.",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check(line, [status]), [])
+
+    def test_a_different_or_missing_thread_title_is_rejected(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        for line in ("The Polish Settings Menu is finished.", "It's finished."):
+            with self.subTest(line=line):
+                self.assertIn("thread_status thread missing: Polish the Main Menu", check(line, [status]))
+        article_only = act(Kind.THREAD_STATUS, thread="The", status="finished")
+        self.assertIn("thread_status thread missing: The", check("It's finished.", [article_only]))
+
     def test_a_name_said_whole_is_not_judged_on_its_own_punctuation(self):
         said = act(Kind.NEEDS_THE_APP, thread=CLIPPED, decision="approve")
         line = ("I can't tell what So, uh, I want to get some work going on. Uhm, a small project, a tool that con... "
