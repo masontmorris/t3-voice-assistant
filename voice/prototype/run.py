@@ -845,17 +845,6 @@ def segmenter_for(name, decider, label, tools):
     return segmenter
 
 
-def with_thread(resolved, thread):
-    """The earlier tasks a follow-up can continue, with the thread the call last spoke about as the newest of them.
-    A T3 task has no lookup result to carry, so without this the decider judged a follow-up right after a thread's
-    status with no thread in view: chat that needs clarifying, though it picked the T3 tool."""
-    if not thread:
-        return tuple(resolved)
-    asked = {"ref": "thread", "instruction": f"the coding thread {thread}", "side_effect": False,
-             "call": {"tool": "t3_ask", "arguments": {"thread": thread}}}
-    return (*tuple(resolved)[-2:], asked)
-
-
 def turn_intent(text, prior_tasks=()):
     """What the whole utterance is, as `utterance_intent` reads it, except that one worded as a correction whose words
     change nothing in the call's newest task is a request: "I wanted an update on the thread from before" after a status
@@ -962,7 +951,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
 
     segmenter = segmenter_for(segmenter_name, decider, stem, tools)
     if segmenter_name == "hybrid":
-        segmenter.prior_resolved_tasks = tuple(t for t in prior_tasks if t.get("call"))[-3:]
+        prior_resolved = tuple(t for t in prior_tasks if t.get("call"))[-3:]
+        segmenter.prior_resolved_tasks = prior_resolved
         segmenter.conversation_mode = final_decider
     if eou == "gated":
         segmenter.orch.gate, segmenter.orch.side_effects_wait_for_final = PLAN_A, True
@@ -971,10 +961,9 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
         earlier=next((ToolCall(**t["call"]) for t in reversed(prior_tasks) if t.get("call")), None),
         simulate=simulate_tasks, context=list(context))
     waiting = service.open_question() or next((t for t in reversed(prior_tasks) if t.get("waiting")), None)
-    if segmenter_name == "hybrid":
-        segmenter.prior_resolved_tasks = with_thread(segmenter.prior_resolved_tasks,
-                                                     getattr(service, "recent_thread", lambda: None)())
-        segmenter.withdrawn_question = getattr(service, "declined_state", lambda: None)()
+    prepare_routing = (getattr(service, "prepare_routing", None) if segmenter_name == "hybrid" else None)
+    if prepare_routing is not None:
+        prepare_routing(prior_resolved)
     adapter = StaggeredTranscript(asr_stagger) if asr_stagger > 1 else TranscriptAdapter()
     updates_q: asyncio.Queue = asyncio.Queue()
     final_seen = asyncio.Event()
@@ -1054,6 +1043,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             point = segmenter.close(update, settle=False)
             point["answered"] = answered
         else:
+            if final_decider and prepare_routing is not None:
+                prepare_routing(prior_resolved)
             point = (close_with_decider(segmenter, update, prior_tasks) if final_decider
                      else segmenter.close(update, settle=False))
         point["standalone_approval"] = standalone_approval

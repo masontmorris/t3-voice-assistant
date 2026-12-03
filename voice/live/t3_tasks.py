@@ -1017,8 +1017,10 @@ class T3Tasks:
             unheard = self.question is not None and self.question.owner is not None and not self.question.heard
             if self.question is not None and (unheard or (self.unasked is not None
                                                            and self.question.key == self.unasked.task_id)):
-                # The person never heard this question, so nothing they said answers it: it is asked again.
-                if _related(reading) and self.unasked is not None:
+                # A related reply cannot answer an unheard question, but can withdraw the request it was for.
+                withdrawing = (question.op == ASK and question.kind in ("thread", "thread_confirm")
+                               and isinstance(reading, Reading) and reading.withdrawing)
+                if not withdrawing and _related(reading) and self.unasked is not None:
                     return self.unasked
                 self._drop_question()
                 return None
@@ -1880,6 +1882,14 @@ class T3Registry:
         return {**{k: v for k, v in base.items() if k != "none"}, **offered, "none": base["none"]}
 
 
+def with_thread(resolved, thread):
+    if not thread:
+        return tuple(resolved)
+    asked = {"ref": "thread", "instruction": f"the coding thread {thread}", "side_effect": False,
+             "call": {"tool": ASK, "arguments": {"thread": thread}}}
+    return (*tuple(resolved)[-2:], asked)
+
+
 class T3TaskService(MockTaskService):
     """MockTaskService, with T3 records sent to `t3`. Other tasks keep the parent's behaviour.
 
@@ -2016,9 +2026,6 @@ class T3TaskService(MockTaskService):
         """This turn ended before anything of it was heard: the next turn is told of the withdrawal instead."""
         self.t3.restore_withdrawn(question)
 
-    def declined_state(self):
-        return self.t3.declined_state()
-
     def update_for(self, entry) -> L.Update:
         if entry.get("type") == "task_update":
             return self.own_lines.get(id(entry)) or self.news[id(entry)]
@@ -2104,8 +2111,12 @@ class T3TaskService(MockTaskService):
             return [said.to_json() for key, update in self.spoken.items() if key not in self.superseded
                     for said in update.acts if not said.slots.get("recap") and confirmed_outcome(said) is not None]
 
-    def recent_thread(self):
-        return self.t3.spoken_about()
+    def prepare_routing(self, resolved):
+        """Project the current thread context onto the segmenter, including after an answer withdraws a pick."""
+        with self.t3.lock:
+            thread = self.t3.spoken_about()
+            self.segmenter.withdrawn_question = self.t3.declined_state()
+        self.segmenter.prior_resolved_tasks = with_thread(resolved, thread)
 
     def said_source(self, words=""):
         return self.t3.said_source(words)

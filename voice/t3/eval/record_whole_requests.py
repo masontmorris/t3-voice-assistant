@@ -38,7 +38,7 @@ import json
 from pathlib import Path
 
 from voice.live import t3_tasks
-from voice.live.t3_tasks import T3Registry
+from voice.live.t3_tasks import T3Registry, with_thread
 from voice.prototype import run
 from voice.segmentation.contract import TranscriptUpdate
 from voice.segmentation.gate import PLAN_A
@@ -193,7 +193,7 @@ def decide(client, utterance: str, recent: str | None, waiting: bool) -> list[st
     segmenter = run.segmenter_for("hybrid", client, "whole", tools)
     segmenter.conversation_mode = True
     segmenter.orch.gate, segmenter.orch.side_effects_wait_for_final = PLAN_A, True
-    segmenter.prior_resolved_tasks = run.with_thread((), recent)
+    segmenter.prior_resolved_tasks = with_thread((), recent)
     for update in revisions(utterance):
         if update.is_final:
             run.close_with_decider(segmenter, update)
