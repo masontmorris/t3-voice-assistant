@@ -455,17 +455,14 @@ ACTION_GROUNDED_CRITERIA = {
 }
 
 
-_NON_EFFECTIVE_OUTCOMES = frozenset({"failed", "cancelled", "abandoned", "nothing_running"})
-
-
 def _prepare_claim_facts(facts: dict) -> dict:
     """Summarize the action kinds that actually took effect so a single-pass decider does not conflate different `did`
-    entries or count failed/no-op actions, and strip `note` so prose caveats in `facts` do not bias `makes_claim`."""
+    entries or count no-op stops, and strip `note` so prose caveats in `facts` do not bias `makes_claim`."""
     prepared = {k: v for k, v in facts.items() if k != "note"}
     did_list = prepared.get("the_assistant_did") or []
     done_kinds = sorted({entry.get("did") for entry in did_list
                          if isinstance(entry, dict) and entry.get("did")
-                         and entry.get("outcome") not in _NON_EFFECTIVE_OUTCOMES})
+                         and entry.get("outcome") != "nothing_running"})
     prepared["assistant_actions_done"] = done_kinds or ["none"]
     return prepared
 

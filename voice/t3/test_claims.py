@@ -143,24 +143,23 @@ class Check(unittest.TestCase):
         empty_body = claim_request("Want me to create it?", {}, [], action_scope=scope)
         self.assertEqual(set(empty_body["questions"]), {"makes_claim"})
 
-    def test_noop_and_failed_actions_are_excluded_from_assistant_actions_done(self):
+    def test_noop_stops_are_excluded_while_delivered_actions_whose_run_failed_remain(self):
         body = claim_request("I stopped it for you.", {
             "thread": "x",
             "the_assistant_did": [
                 {"did": "stop", "text": "Stop it.", "outcome": "nothing_running"},
-                {"did": "tell", "text": "Try again.", "outcome": "failed"},
             ],
         })
         self.assertEqual(body["state"]["facts"]["assistant_actions_done"], ["none"])
 
-        body_ok = claim_request("I sent that.", {
+        body_run_failed = claim_request("I started that thread.", {
             "thread": "x",
             "the_assistant_did": [
                 {"did": "stop", "text": "Stop it.", "outcome": "nothing_running"},
-                {"did": "tell", "text": "Add a test.", "outcome": "completed"},
+                {"did": "start", "text": "Fix tests.", "outcome": "failed"},
             ],
         })
-        self.assertEqual(body_ok["state"]["facts"]["assistant_actions_done"], ["tell"])
+        self.assertEqual(body_run_failed["state"]["facts"]["assistant_actions_done"], ["start"])
 
     def test_an_answer_that_is_not_a_reading_flags_nothing(self):
         class Bad:
