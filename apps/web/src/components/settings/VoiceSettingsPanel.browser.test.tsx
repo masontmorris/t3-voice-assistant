@@ -5,6 +5,7 @@ import {
   type PreparedConnection,
 } from "@t3tools/client-runtime/connection";
 import type * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import {
   EnvironmentId,
   type EnvironmentSpeechModel,
@@ -12,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { readBrowserClientSettings } from "../../clientPersistenceStorage";
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
@@ -21,14 +22,18 @@ import {
   useVoiceTranscriptionDestination,
 } from "../../speech/useEnvironmentSpeechInput";
 import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
+import { useEnvironments } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
+import { probeVoiceServer, type VoiceProbeResult } from "../../voiceCall/voiceServerProbe";
 import { toastManager } from "../ui/toast";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 
 vi.mock(import("../../speech/useEnvironmentSpeechInput"), { spy: true });
+vi.mock(import("../../state/environments"), { spy: true });
 vi.mock(import("../../state/session"), { spy: true });
+vi.mock(import("../../voiceCall/voiceServerProbe"), { spy: true });
 
 // The real connection runtime authorizes relay requests with a signed-in cloud session.
 vi.mock("../../connection/runtime", async () => {
@@ -85,6 +90,72 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+it("clears the live voice connection result on address and secret edits", async () => {
+  const previous = getClientSettings();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests({
+    ...previous,
+    liveVoiceServer: "ws://127.0.0.1:8770",
+    liveVoiceSecret: "test-secret",
+  });
+  const target = new PrimaryConnectionTarget({
+    environmentId: EnvironmentId.make("voice-host"),
+    label: "Laptop",
+    httpBaseUrl: window.location.origin,
+    wsBaseUrl: "ws://localhost",
+  });
+  using _environments = vi.mocked(useEnvironments).mockReturnValue({
+    isReady: true,
+    networkStatus: "online",
+    presentationById: new Map(),
+    environments: [
+      {
+        environmentId: target.environmentId,
+        label: target.label,
+        displayUrl: null,
+        relayManaged: false,
+        entry: { target, profile: Option.none(), enabled: true },
+        connection: { phase: "connected", error: null, traceId: null },
+        serverConfig: null,
+        refusedRouteIds: [],
+      },
+    ],
+  });
+  const pending = deferred<VoiceProbeResult>();
+  using _probe = vi
+    .mocked(probeVoiceServer)
+    .mockResolvedValueOnce("ready")
+    .mockResolvedValueOnce("ready")
+    .mockReturnValueOnce(pending.promise);
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <VoiceSettingsPanel />
+    </SettingsScopeProvider>,
+  );
+  const test = screen.getByRole("button", { name: "Test connection" });
+  const ready = screen.getByText(/^Voice server is ready for this environment\./);
+  const idle = screen.getByText("Check the voice server before starting a call.");
+  const address = screen.getByRole("textbox", { name: "Voice server", exact: true });
+  const secret = screen.getByLabelText("Voice server secret", { exact: true });
+
+  await userEvent.click(test);
+  await expect.element(ready).toBeVisible();
+  await userEvent.fill(address, "ws://127.0.0.1:8771");
+  await expect.element(idle).toBeVisible();
+
+  await userEvent.click(test);
+  await expect.element(ready).toBeVisible();
+  await userEvent.fill(secret, "updated-test-secret");
+  await expect.element(idle).toBeVisible();
+
+  await userEvent.click(test);
+  await expect.element(test).toBeDisabled();
+  await userEvent.fill(address, "ws://127.0.0.1:8772");
+  await act(() => pending.resolve("ready"));
+  await expect.element(idle).toBeVisible();
+});
 
 it.each([{ cpu: null, accelerated: 2.1 }, { cpu: 5, accelerated: null }, { accelerated: 2.1 }])(
   "uses the destination environment's benchmark tier across switches with measurements %j",

@@ -56,7 +56,14 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -1326,19 +1333,23 @@ function TranscriptionTest(props: {
 
 type VoiceConnectionResult = VoiceProbeResult | Exclude<VoiceServerReach["kind"], "ready">;
 
+type VoiceConnectionTest = {
+  readonly environmentId: EnvironmentId;
+  readonly result: VoiceConnectionResult | "testing";
+};
+
 function LiveVoiceConnectionTest(props: {
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
   }>;
   readonly preferredEnvironmentId: EnvironmentId | undefined;
+  readonly test: VoiceConnectionTest | null;
+  readonly setTest: Dispatch<SetStateAction<VoiceConnectionTest | null>>;
 }) {
   const gt = useGT();
   const [selected, setSelected] = useState<EnvironmentId | null>(null);
-  const [test, setTest] = useState<{
-    readonly environmentId: EnvironmentId;
-    readonly result: VoiceConnectionResult | "testing";
-  } | null>(null);
+  const { test, setTest } = props;
   const environment =
     props.environments.find(({ environmentId }) => environmentId === selected) ??
     props.environments.find(
@@ -1427,9 +1438,12 @@ function LiveVoiceConnectionTest(props: {
                 setTest({ environmentId, result: reach.kind });
                 return;
               }
-              setTest({ environmentId, result: "testing" });
+              const pending: VoiceConnectionTest = { environmentId, result: "testing" };
+              setTest(pending);
               const next = await probeVoiceServer({ url: reach.url, secret, environmentId });
-              setTest({ environmentId, result: next });
+              setTest((current) =>
+                current === pending ? { environmentId, result: next } : current,
+              );
             }}
           >
             {gt("Test connection")}
@@ -1464,6 +1478,7 @@ export function VoiceSettingsPanel() {
     environmentId: EnvironmentId;
   } | null>(null);
   const { environments } = useEnvironments();
+  const [connectionTest, setConnectionTest] = useState<VoiceConnectionTest | null>(null);
   const [microphones, setMicrophones] = useState<BrowserMicrophone[]>([]);
   const prepared = destination.cloudProvider ? null : destination.prepared;
   const catalog = useVoiceModels(prepared);
@@ -2047,6 +2062,7 @@ export function VoiceSettingsPanel() {
               placeholder="127.0.0.1:8770"
               aria-label={gt("Voice server")}
               className="@min-[32rem]/settings-row:w-56"
+              onChange={() => setConnectionTest(null)}
               onBlur={(event) => {
                 const next = event.target.value.trim();
                 if (next !== settings.liveVoiceServer)
@@ -2070,6 +2086,7 @@ export function VoiceSettingsPanel() {
                 placeholder={settings.liveVoiceSecret ? gt("Saved") : gt("Paste the secret")}
                 aria-label={gt("Voice server secret")}
                 className="@min-[32rem]/settings-row:w-56"
+                onChange={() => setConnectionTest(null)}
                 onBlur={(event) => {
                   const next = event.target.value.trim();
                   event.target.value = "";
@@ -2082,7 +2099,10 @@ export function VoiceSettingsPanel() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void updateClientSettings({ liveVoiceSecret: "" })}
+                  onClick={() => {
+                    setConnectionTest(null);
+                    void updateClientSettings({ liveVoiceSecret: "" });
+                  }}
                 >
                   {gt("Forget")}
                 </Button>
@@ -2093,6 +2113,8 @@ export function VoiceSettingsPanel() {
         <LiveVoiceConnectionTest
           environments={environments}
           preferredEnvironmentId={target?.environmentId}
+          test={connectionTest}
+          setTest={setConnectionTest}
         />
       </SettingsSection>
     </SettingsPageContainer>
