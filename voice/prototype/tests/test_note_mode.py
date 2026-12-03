@@ -308,6 +308,12 @@ class ActionClaimTurn(NoteTurn):
         self.assertEqual([r["delivery"] for r in record["replies"]], ["refused", "refused", "sent"])
         self.assertEqual(texts(self.voice)[:2], [prototype.relay_note("You're welcome.", i) for i in (0, 1)])
 
+    async def test_a_refused_reply_to_thanks_with_an_acknowledgment_lead(self):
+        FakeSession.transcript = "Great, thank you."
+        record = await self.turn(["The thread is finished.", "You're welcome."], reply_check=self.no_judge())
+        self.assertEqual(self.spoken, ["You're welcome."])
+        self.assertEqual([r["delivery"] for r in record["replies"]], ["refused", "sent"])
+
     async def test_a_reply_to_empty_audio_does_not_acknowledge_thanks(self):
         FakeSession.transcript = ""
         record = await self.turn(["The thread is finished.", "Sorry, I can't verify that."], reply_check=self.no_judge())
