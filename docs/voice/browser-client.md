@@ -39,16 +39,22 @@ The app's page is a different origin from this server's, which the server accept
 
 The server answers only this machine and the tailnet: a peer outside loopback and 100.64.0.0/10 gets a 403 before the secret is read. A request that reaches it through a proxy on this machine (an `X-Forwarded-*` or `Forwarded` header, or a `Host` that is not loopback) must carry `Tailscale-User-Login`, which Tailscale Serve adds for tailnet users, strips from what clients send, and leaves off for Funnel traffic and tagged devices. So the page over `serve-tailscale.sh` works from a person's own device, and the same port shared through Funnel, or opened from a tagged device, is refused.
 
-Calls from the app never record, whatever `--call-recording` says, because the app does not ask for a recording.
+Calls from the T3 app never make a combined browser recording, because the app does not ask for one. The
+server can still capture turn evidence if started with `--evidence`. See [what goes where](../user/voice-input.md#what-goes-where).
 
 ## Find the recording
 
-Recording is off unless the server is started with `--call-recording on`. With it on, each call is recorded in its own `call-NNN` folder inside the server's records folder (the `records:` path the server prints), next to the `turn_NNN` files. A call that reconnects in the same server run gets the next number.
+For the standalone page's combined recording, start the server with `--evidence --call-recording on`. Each call is
+recorded in its own `call-NNN` folder inside the server's records folder (the `records:` path the server prints),
+next to the `turn_NNN` files. A call that reconnects in the same server run gets the next number.
 
 - `conversation.wav` is a 16 kHz mono mix of both sides on one timeline. The assistant side is the audio your browser played, so a reply you cut off ends where you cut it, and a line the assistant spoke unprompted sits where you heard it.
 - `microphone.wav` and `assistant-playback-001.wav` are the two tracks. `manifest.json` lists them, the turn numbers the call covers, and how it ended.
 
-The page sends the audio it played back to the server over the same connection as the call. Nothing goes anywhere else. A call that ends without **Stop**, such as a closed tab or a dropped connection, is still mixed and its manifest says `"partial": true`, because the last moments the page played may be missing. An unprompted line the assistant speaks is also saved as `turn_NNN_t3_update.wav` with the turn's other audio.
+The page sends the audio it played back to the voice server over the call's connection. A call that ends without
+**Stop**, such as a closed tab or a dropped connection, is still mixed and its manifest says `"partial": true`,
+because the last moments the page played may be missing. An unprompted line the assistant speaks is also saved as
+`turn_NNN_t3_update.wav` with the turn's other audio when evidence is on.
 
 ## Turn off tailnet access
 

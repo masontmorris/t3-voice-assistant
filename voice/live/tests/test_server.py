@@ -179,7 +179,7 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
         args = SimpleNamespace(silence_ms=700, start_ms=100, preroll_ms=300, floor_dbfs=-50.0, margin_db=10.0,
                                max_turn_s=30.0, prompt=Path(self.tmp.name) / "prompt.txt", delay=4.0,
                                segmenter="hybrid", snapshot="reply",
-                               recall="note")
+                               recall="note", evidence=True)
         self.live = server.Live(args, "ws://unused", decider=None, tools=None, out=Path(self.tmp.name),
                                 secret=SECRET)
         self.patch = mock.patch.object(server, "run_clip", fake_run_clip)

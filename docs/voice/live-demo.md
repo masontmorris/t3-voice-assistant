@@ -153,7 +153,7 @@ export VOICE_ENV_FILE=<path to the .env that holds OPENROUTER_API_KEY>
 python ~/.gpu/gpu_lease.py run --holder voice-live --purpose "live loopback on the gated head" --max-minutes 30 -- \
   python <path to quiet_run.py> --holder voice-live --max-minutes 20 -- \
   "$VOICE_HOME/venv-lfm3/Scripts/python" -m voice.live.server --host 127.0.0.1 --max-minutes 18 \
-  --out "$VOICE_HOME/evidence/live/loopback-gated"
+  --evidence --out "$VOICE_HOME/evidence/live/loopback-gated"
 
 # second terminal, once the server prints its address
 "$VOICE_HOME/venv-live-client/Scripts/python" voice/live/client.py \
