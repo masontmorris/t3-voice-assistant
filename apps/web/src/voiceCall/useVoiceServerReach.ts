@@ -1,14 +1,15 @@
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { voiceServerReach } from "./voiceServerAddress";
 
-function reachOf(address: string, secret: string) {
+function reachOf(address: string, secret: string, requireMicrophone = true) {
   return voiceServerReach({
     address,
     secret,
     pageProtocol: window.location.protocol,
     canCapture:
-      typeof navigator.mediaDevices?.getUserMedia === "function" &&
-      typeof AudioWorkletNode !== "undefined",
+      !requireMicrophone ||
+      (typeof navigator.mediaDevices?.getUserMedia === "function" &&
+        typeof AudioWorkletNode !== "undefined"),
   });
 }
 
@@ -18,7 +19,10 @@ export function useVoiceServerReach() {
   return reachOf(address, secret);
 }
 
-export function readVoiceServerReach() {
+export function readVoiceServerReach({ requireMicrophone = true } = {}) {
   const { liveVoiceServer, liveVoiceSecret } = getClientSettings();
-  return { secret: liveVoiceSecret, reach: reachOf(liveVoiceServer, liveVoiceSecret) };
+  return {
+    secret: liveVoiceSecret,
+    reach: reachOf(liveVoiceServer, liveVoiceSecret, requireMicrophone),
+  };
 }

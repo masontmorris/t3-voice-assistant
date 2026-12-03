@@ -122,7 +122,8 @@ you, when you are both quiet, that the thread replied, finished or needs you. Th
 and desktop apps have the button; the mobile app does not yet.
 
 Calls run on a voice server you start yourself, on this device or a machine on your
-tailnet. In **Settings → Voice → Live voice**, enter its address, such as
+tailnet. Follow the [live voice quickstart](./live-voice-quickstart.md) to install
+and connect one. In **Settings → Voice → Live voice**, enter its address, such as
 `127.0.0.1:8770`, and paste its secret once. Both stay on this device. Call audio
 goes straight from this device to that server and never through T3 Connect or a
 relay, so the button is disabled for an address anywhere else. Use an IP address
@@ -132,7 +133,7 @@ is refused, since only its certificate proves the machine is yours. An HTTPS pag
 including the desktop app, needs that `wss://` address for a voice server on another
 machine. A voice server started with
 `--allow-origin` accepts calls only from the origins it lists, so include the one
-T3 Code runs on.
+T3 Code runs on. Select **Test connection** before granting microphone access.
 
 While a call is open, a strip above the composer shows the latest words from both
 sides and whether the voice is listening, thinking, or speaking. The call stays open when you switch threads, and the strip shows on every thread until

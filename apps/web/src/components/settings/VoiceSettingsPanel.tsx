@@ -88,6 +88,13 @@ import { useTextGenerationTargets } from "../../textGenerators";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { readVoiceServerReach } from "../../voiceCall/useVoiceServerReach";
+import {
+  probeVoiceServer,
+  VOICE_QUICKSTART_URL,
+  type VoiceProbeResult,
+} from "../../voiceCall/voiceServerProbe";
+import type { VoiceServerReach } from "../../voiceCall/voiceServerAddress";
 import {
   useEnvironmentSpeechInput,
   APPLE_SPEECH_LABEL,
@@ -1317,6 +1324,122 @@ function TranscriptionTest(props: {
   );
 }
 
+type VoiceConnectionResult = VoiceProbeResult | Exclude<VoiceServerReach["kind"], "ready">;
+
+function LiveVoiceConnectionTest(props: {
+  readonly environments: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+  }>;
+  readonly preferredEnvironmentId: EnvironmentId | undefined;
+}) {
+  const gt = useGT();
+  const [selected, setSelected] = useState<EnvironmentId | null>(null);
+  const [test, setTest] = useState<{
+    readonly environmentId: EnvironmentId;
+    readonly result: VoiceConnectionResult | "testing";
+  } | null>(null);
+  const environment =
+    props.environments.find(({ environmentId }) => environmentId === selected) ??
+    props.environments.find(
+      ({ environmentId }) => environmentId === props.preferredEnvironmentId,
+    ) ??
+    props.environments[0];
+  const result = test?.environmentId === environment?.environmentId ? test?.result : null;
+
+  const labels = {
+    testing: gt("Testing connection…"),
+    ready: gt("Voice server is ready for this environment. This test did not use your microphone."),
+    unset: gt("Enter the voice server address and secret first."),
+    invalid: gt("The voice server address in Settings is not valid."),
+    "not-direct": gt("Live voice needs a voice server on this device or your tailnet."),
+    "needs-tls": gt("A tailnet name needs a wss:// address, such as one from Tailscale Serve."),
+    insecure: gt(
+      "This page needs a wss:// voice server address, such as one from Tailscale Serve.",
+    ),
+    "no-microphone": gt("This browser cannot use a microphone here."),
+    auth: gt("The voice server refused the secret. Paste the current secret and try again."),
+    unreachable: gt(
+      "Could not connect to the voice server. Verify its address and that it allows this app's origin.",
+    ),
+    "tls-or-unreachable": gt(
+      "Could not establish a secure connection. Check that the server is reachable, the TLS certificate is valid, and this app's origin is allowed.",
+    ),
+    timeout: gt(
+      "The voice server did not finish the test in time. Check the voice server logs and try again.",
+    ),
+    unsupported: gt(
+      "This endpoint did not answer the voice connection test. Check the address or update the voice server.",
+    ),
+    "no-t3": gt(
+      "The voice server is running without T3 integration. Start it using the live voice quickstart.",
+    ),
+    "backend-down": gt("A voice model is not ready. Check the voice server logs and restart it."),
+    "t3-down": gt("The voice server could not reach T3. Check the T3 server and enrollment token."),
+    "other-environment": gt("The voice server is connected to a different T3 environment."),
+  };
+
+  return (
+    <SettingsRow
+      title={gt("Test connection")}
+      description={
+        <span role="status">
+          {result
+            ? labels[result]
+            : environment
+              ? gt("Check the voice server before starting a call.")
+              : gt("Connect a T3 environment before testing live voice.")}
+        </span>
+      }
+      control={
+        <div className="flex flex-wrap items-center gap-2">
+          {props.environments.length > 1 && (
+            <Select
+              value={environment?.environmentId ?? null}
+              onValueChange={(value) => {
+                setSelected(value);
+                setTest(null);
+              }}
+              disabled={result === "testing"}
+            >
+              <SelectTrigger size="sm" aria-label={gt("Environment to test")}>
+                <SelectValue>{environment?.label}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup>
+                {props.environments.map(({ environmentId, label }) => (
+                  <SelectItem key={environmentId} value={environmentId}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!environment || result === "testing"}
+            onClick={async () => {
+              if (!environment) return;
+              const { environmentId } = environment;
+              const { reach, secret } = readVoiceServerReach({ requireMicrophone: false });
+              if (reach.kind !== "ready") {
+                setTest({ environmentId, result: reach.kind });
+                return;
+              }
+              setTest({ environmentId, result: "testing" });
+              const next = await probeVoiceServer({ url: reach.url, secret, environmentId });
+              setTest({ environmentId, result: next });
+            }}
+          >
+            {gt("Test connection")}
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
 export function VoiceSettingsPanel() {
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -1906,9 +2029,16 @@ export function VoiceSettingsPanel() {
         <SettingsRow
           {...setting("live-voice-server")}
           title={gt("Voice server")}
-          description={gt(
-            "The address of a voice server on this device or your tailnet. Calls go straight to it, never through a relay.",
-          )}
+          description={
+            <>
+              {gt(
+                "The address of a voice server on this device or your tailnet. Calls go straight to it, never through a relay.",
+              )}{" "}
+              <a className="underline" href={VOICE_QUICKSTART_URL} target="_blank" rel="noreferrer">
+                {gt("Live voice quickstart")}
+              </a>
+            </>
+          }
           control={
             <Input
               key={settings.liveVoiceServer}
@@ -1959,6 +2089,10 @@ export function VoiceSettingsPanel() {
               ) : null}
             </div>
           }
+        />
+        <LiveVoiceConnectionTest
+          environments={environments}
+          preferredEnvironmentId={target?.environmentId}
         />
       </SettingsSection>
     </SettingsPageContainer>

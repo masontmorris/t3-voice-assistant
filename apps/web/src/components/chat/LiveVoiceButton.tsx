@@ -1,4 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { AudioLinesIcon, PhoneOffIcon } from "lucide-react";
 
@@ -20,10 +21,10 @@ export function LiveVoiceButton(props: {
   readonly shortcutLabel?: string | null;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const reach = useVoiceServerReach();
   const liveThreadKey = useVoiceCallStore(selectLiveVoiceCallKey);
   const dictating = useMicrophoneUser(({ user }) => user === "dictation");
-  if (reach.kind === "unset") return null;
   const live = liveThreadKey !== null;
   const here = liveThreadKey === voiceCallKey(props.environmentId, props.threadId);
   const blocked = {
@@ -34,19 +35,23 @@ export function LiveVoiceButton(props: {
       "This page needs a wss:// voice server address, such as one from Tailscale Serve.",
     ),
     "no-microphone": gt("This browser cannot use a microphone here."),
+    unset: null,
     ready: null,
   }[reach.kind];
+  const setup = reach.kind === "unset" && !live;
   const reason = here
     ? null
     : live
       ? gt("A voice call is open on another thread.")
-      : dictating
+      : dictating && !setup
         ? gt("Dictation is using the microphone.")
         : blocked;
-  const label = reason ?? (here ? gt("End voice call") : gt("Start voice call"));
+  const label =
+    reason ??
+    (setup ? gt("Set up live voice") : here ? gt("End voice call") : gt("Start voice call"));
 
   return (
-    <ShortcutTooltip label={label} shortcut={reason ? null : props.shortcutLabel}>
+    <ShortcutTooltip label={label} shortcut={reason || setup ? null : props.shortcutLabel}>
       <Button
         type="button"
         size="icon-sm"
@@ -54,7 +59,13 @@ export function LiveVoiceButton(props: {
         aria-label={label}
         disabled={reason !== null}
         onPointerDown={(event) => event.preventDefault()}
-        onClick={() => void toggleVoiceCall(props.environmentId, props.threadId)}
+        onClick={() => {
+          if (setup) {
+            void navigate({ to: "/settings/voice", hash: "live-voice" });
+          } else {
+            toggleVoiceCall(props.environmentId, props.threadId);
+          }
+        }}
         className="shrink-0"
       >
         {here ? <PhoneOffIcon /> : <AudioLinesIcon />}
