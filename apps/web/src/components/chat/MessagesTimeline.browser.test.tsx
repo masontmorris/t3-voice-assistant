@@ -216,6 +216,41 @@ function renderTimeline(entries: ReadonlyArray<Entry>, props: Partial<TimelinePr
   );
 }
 
+it("opens a saved voice call card to reveal its transcript", async () => {
+  const at = DateTime.makeUnsafe(CREATED_AT);
+  const entries = deriveTimelineEntriesFromVisibleTurnItems({
+    visibleTurnItems: [
+      v2Item("voice_call", {
+        id: "turn-item:voice-call:saved",
+        runId: null,
+        startedAt: at,
+        completedAt: at,
+        updatedAt: at,
+        callId: "call-saved",
+        lineCount: 2,
+        truncated: false,
+      }),
+    ],
+    optimisticMessages: [],
+  });
+  environmentQuery.data = {
+    lines: [
+      { speaker: "caller", text: "Check the existing test.", relay: false },
+      { speaker: "voice", text: "The test passes.", relay: false },
+    ],
+  };
+  onTestFinished(() => {
+    environmentQuery.data = null;
+  });
+  await using screen = await renderTimeline(entries);
+  const card = screen.getByRole("button", { name: "Voice call" });
+  await expect.element(card).toBeVisible();
+  expect(screen.text()).not.toContain("Check the existing test.");
+  await card.click();
+  await expect.element(screen.getByText("Check the existing test.")).toBeVisible();
+  await expect.element(screen.getByText("The test passes.")).toBeVisible();
+});
+
 async function click(element: HTMLElement) {
   await act(async () => element.click());
 }

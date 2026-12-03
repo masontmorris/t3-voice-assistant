@@ -4,8 +4,11 @@ import asyncio
 import io
 import base64
 import json
+import os
+import stat
 import tempfile
 import threading
+import time
 import unittest
 from dataclasses import replace
 import urllib.request
@@ -23,16 +26,18 @@ from voice.live import server
 from voice.live.tests import test_server
 from voice.live.tests.test_endpoint import noise, tone
 from voice.live.tests.test_t3_tasks import tasks_over
+from voice.prototype.run import reply_summary
 from voice.t3 import fakes as F
+from voice.t3 import lifecycle as L
 from voice.t3 import types as T
 from voice.t3.journal import Status
 from voice.live.t3_tasks import Question
 
 
-def make_live(tmp):
+def make_live(tmp, **options):
     args = SimpleNamespace(silence_ms=700, start_ms=100, preroll_ms=300, floor_dbfs=-50.0, margin_db=10.0,
                            max_turn_s=30.0, prompt=Path(tmp) / "prompt.txt", delay=4.0,
-                           segmenter="hybrid", snapshot="reply", recall="note", call_recording="on")
+                           segmenter="hybrid", snapshot="reply", recall="note", **options)
     return server.Live(args, "ws://unused", decider=None, tools=None, out=Path(tmp),
                        secret=test_server.SECRET)
 
@@ -40,14 +45,14 @@ def make_live(tmp):
 class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.live = make_live(self.tmp.name)
+        self.live = make_live(self.tmp.name, evidence=True, call_recording="on")
         self.patch = mock.patch.object(server, "run_clip", test_server.fake_run_clip)
         self.patch.start()
         self.addCleanup(self.patch.stop)
         session_patch = mock.patch.object(server.Session, "open", test_server.FakeVoice.open)
         session_patch.start()
         self.addCleanup(session_patch.stop)
-        self.ws_server = await serve(self.live.handler, "127.0.0.1", 0,
+        self.ws_server = await serve(lambda ws: self.live.handler(ws), "127.0.0.1", 0,
                                      process_request=server.authorize(test_server.SECRET))
         port = self.ws_server.sockets[0].getsockname()[1]
         self.url = f"ws://127.0.0.1:{port}"
@@ -285,6 +290,153 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.live.t3 = tasks_over(self, seam)
         await self.call_on_thread(thread)
 
+    async def start_thread_call(self, ws):
+        await ws.send(f"auth {test_server.SECRET}")
+        await ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+        await self.until(ws, "ready", [])
+        await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+        await self.until(ws, "turn_done", [])
+
+    async def finish_thread_call(self, ws):
+        await self.start_thread_call(ws)
+        await self.request_transcript_status(ws)
+
+    async def request_transcript_status(self, ws):
+        await ws.send(json.dumps({"type": "finish"}))
+        # The old handler kept serving the call instead of acknowledging its end.
+        await ws.send(json.dumps({"type": "ping", "t": 0}))
+        self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                         {"type": "transcript_save", "status": "saving"})
+
+    async def test_a_failed_turn_reports_a_code_not_the_exception(self):
+        async def fail(*_args, **_kw):
+            raise RuntimeError("private upstream detail")
+
+        with mock.patch.object(server, "run_clip", fail):
+            async with await self.browser() as ws:
+                await ws.send(f"auth {test_server.SECRET}")
+                await ws.send(json.dumps({"type": "hello", "mode": "vad"}))
+                await self.until(ws, "ready", [])
+                await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+                done = await self.until(ws, "turn_done", [])
+        self.assertEqual(done["error"], "turn_failed")
+
+    async def test_an_upstream_reply_failure_is_visible_only_when_no_fallback_plays(self):
+        self.live.out = None
+        for event in ({"type": "error", "error": {"type": "private_model_error"}},
+                      {"type": "response.done", "response": {"status": "failed"}}):
+            for fallback in (False, True):
+                with self.subTest(event=event["type"], fallback=fallback):
+                    async def reply(source, *_args, voice, speak, **_kwargs):
+                        await source.stream(test_server.FakeSession(), test_server.FakeSession())
+                        session = SimpleNamespace(events=[{**event, "_t": 1.0}], audio=[])
+                        failed, _ = reply_summary(session, 0, 0.0, test_server.OUT_RATE)
+                        if fallback:
+                            speak("A fallback", bytes(960), True)
+                        return {"replies": [failed]}
+
+                    with mock.patch.object(server, "run_clip", reply):
+                        async with await self.browser() as ws:
+                            await ws.send(f"auth {test_server.SECRET}")
+                            await ws.send(json.dumps({"type": "hello", "mode": "vad"}))
+                            await self.until(ws, "ready", [])
+                            await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+                            frames = []
+                            done = await self.until(ws, "turn_done", frames)
+                    self.assertEqual("audio" in frames, fallback)
+                    self.assertEqual(done["error"], None if fallback else "turn_failed")
+
+    async def test_a_refused_save_reports_failure_without_words(self):
+        seam = F.FakeSeam(read=F.state(thread="t5")).answer("record_call", F.refusal("not_found"))
+        self.live.t3 = tasks_over(self, seam)
+        async with await self.browser() as ws:
+            await self.finish_thread_call(ws)
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                             {"type": "transcript_save", "status": "failed"})
+        self.assertEqual(len([call for call in seam.calls if call[0] == "record_call"]), 1)
+
+    async def test_a_transient_save_retries_the_same_call_while_the_next_call_can_start(self):
+        seam = F.FakeSeam(read=F.state(thread="t5")).answer("record_call", F.unavailable())
+        unblock, retrying = threading.Event(), threading.Event()
+        self.addCleanup(unblock.set)
+        original = seam.record_call
+
+        def record(*args):
+            if any(call[0] == "record_call" for call in seam.calls):
+                retrying.set()
+                unblock.wait(5)
+            return original(*args)
+
+        seam.record_call = record
+        self.live.t3 = tasks_over(self, seam)
+        async with await self.browser() as ws:
+            try:
+                await self.finish_thread_call(ws)
+                self.assertTrue(await asyncio.to_thread(retrying.wait, 5))
+                async with await self.browser() as next_ws:
+                    await next_ws.send(f"auth {test_server.SECRET}")
+                    await next_ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+                    await self.until(next_ws, "ready", [])
+                    unblock.set()
+                    self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                     {"type": "transcript_save", "status": "saved"})
+            finally:
+                unblock.set()
+        first, second = [call for call in seam.calls if call[0] == "record_call"]
+        self.assertEqual(first, second, "retry the identical idempotent write")
+
+    async def test_hangup_reconnects_to_t3_after_reconnect_attempts_are_exhausted(self):
+        seam = F.FakeSeam(read=F.state(thread="t5"))
+        recovered = F.FakeSeam()
+        self.live.t3 = t3 = tasks_over(self, seam)
+        connect = F.Connector(seam, *([T.UNREACHABLE] * (L.MAX_FAILURES - 1)), recovered)
+        t3.follow.connect = connect
+        async with await self.browser() as ws:
+            await self.start_thread_call(ws)
+            t3.follow.socket_end(T.UNREACHABLE, 0)
+            while t3.follow.socket.due_at is not None:
+                t3.follow.ensure(t3.follow.socket.due_at)
+            self.assertIsNone(t3.follow.seam)
+            self.assertIsNone(t3.follow.dead)
+            await self.request_transcript_status(ws)
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                             {"type": "transcript_save", "status": "saved"})
+        self.assertEqual([call[2] for call in recovered.calls if call[0] == "record_call"], ["t5"])
+
+    async def test_a_save_that_times_out_reconnecting_does_not_write_after_recovery(self):
+        seam = F.FakeSeam(read=F.state(thread="t5"))
+        recovered = F.FakeSeam()
+        reconnecting, resume, finished = threading.Event(), threading.Event(), threading.Event()
+        self.live.t3 = t3 = tasks_over(self, seam)
+        record = t3.record_call
+
+        def connect():
+            reconnecting.set()
+            resume.wait(5)
+            return recovered
+
+        def record_call(*args, **kwargs):
+            try:
+                return record(*args, **kwargs)
+            finally:
+                finished.set()
+
+        t3.record_call = record_call
+        with mock.patch.object(server, "RECORD_TIMEOUT_S", 0.2):
+            async with await self.browser() as ws:
+                await self.start_thread_call(ws)
+                t3.follow.socket_end(T.UNREACHABLE, 0)
+                t3.follow.connect = connect
+                try:
+                    await self.request_transcript_status(ws)
+                    self.assertTrue(await asyncio.to_thread(reconnecting.wait, 5))
+                    self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                     {"type": "transcript_save", "status": "failed"})
+                finally:
+                    resume.set()
+                self.assertTrue(await asyncio.to_thread(finished.wait, 5))
+        self.assertEqual([call[0] for call in recovered.calls if call[0] == "record_call"], [])
+
     async def test_a_second_call_keeps_its_t3_state_while_the_first_one_is_still_saving(self):
         states = {tid: F.state(thread=tid, title=title) for tid, title in (("t5", "Add a clamp helper"),
                                                                            ("t6", "Fix the flaky ASR test"))}
@@ -319,11 +471,15 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(stalled.set)
         self.live.t3 = tasks_over(self, seam)
         with mock.patch.object(server, "RECORD_TIMEOUT_S", 0.2), mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            await self.call_on_thread("t5", saved=False)
             async with await self.browser() as ws:
-                await ws.send(f"auth {test_server.SECRET}")
-                await ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
-                self.assertEqual((await self.until(ws, "ready", []))["type"], "ready", "the next call starts at once")
+                await self.finish_thread_call(ws)
+                async with await self.browser() as next_ws:
+                    await next_ws.send(f"auth {test_server.SECRET}")
+                    await next_ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+                    self.assertEqual((await self.until(next_ws, "ready", []))["type"], "ready",
+                                     "the next call starts at once")
+                self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                 {"type": "transcript_save", "status": "failed"})
             await asyncio.wait_for(asyncio.gather(*self.live.saves), 5)
         self.assertIn("T3 did not answer in time", out.getvalue())
 
@@ -345,7 +501,7 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_transcript_t3_will_not_take_ends_the_call_cleanly_and_logs_no_words(self):
         seam = F.FakeSeam(read=F.state(thread="t5", title="Add a clamp helper"))
-        seam.answer("record_call", F.unavailable())
+        seam.answer("record_call", F.refusal("not_found"))
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             await self.talk_on_thread(seam)
         self.assertIn("call transcript was not recorded", out.getvalue())
@@ -429,6 +585,12 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         outside[window] = False
         self.assertTrue(np.array_equal(conversation[outside], mic[outside]),
                         "the reply the server sent is not in the recording unless the page reported playing it")
+        root = Path(self.tmp.name)
+        self.assertTrue((root / "turn_001_input.wav").is_file())
+        self.assertTrue((root / "turn_001.json").is_file())
+        if os.name == "posix":
+            for path in root.rglob("*"):
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600, path)
 
     async def test_a_dropped_connection_still_leaves_a_partial_recording(self):
         await self.call(hangup=False, reported=[self.played(0.2, 500, 1_600)])
@@ -454,6 +616,28 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         await self.call()
         await self.call()
         self.assertEqual((self.manifest(1)["turns"]["first"], self.manifest(2)["turns"]["first"]), (1, 2))
+
+    async def test_default_call_does_not_save_evidence_even_if_requested_by_the_client(self):
+        self.live = make_live(self.tmp.name)
+        _, ready = await self.call(record=True)
+        self.assertFalse(ready["record"])
+        self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
+
+
+class EvidenceDirectoryTest(unittest.TestCase):
+    def test_old_managed_runs_expire_without_touching_legacy_or_custom_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "evidence"
+            expired = server.evidence.run_directory(parent, None)
+            recent = server.evidence.run_directory(parent, None)
+            custom = server.evidence.run_directory(parent, parent / "run-12345678")
+            legacy = server.evidence.run_directory(parent, parent / "20261203-061133")
+            old = time.time() - server.evidence.MAX_AGE_S - 60
+            os.utime(expired, (old, old))
+            os.utime(custom, (old, old))
+            os.utime(legacy, (old, old))
+            newest = server.evidence.run_directory(parent, None)
+            self.assertCountEqual(parent.iterdir(), [recent, custom, legacy, newest])
 
 
 if __name__ == "__main__":

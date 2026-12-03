@@ -86,7 +86,8 @@ def wait_until(log, needle, timeout=240):
 def run_server(args, out, log):
     server = [args.server_python, "-m", "voice.live.server", "--host", "127.0.0.1", "--port", str(args.port),
               "--lfm-port", str(args.lfm_port), "--barge-in-note", args.note, "--max-minutes", "12",
-              "--stop-file", str(out / "STOP"), "--out", str(out / "server"), "--mock-tools", "--delay", "1"]
+              "--stop-file", str(out / "STOP"), "--evidence", "--out", str(out / "server"),
+              "--mock-tools", "--delay", "1"]
     note(log, "$ " + " ".join(server))
     with open(out / "server.out", "w", encoding="utf-8") as handle:
         process = subprocess.Popen(server, stdout=handle, stderr=subprocess.STDOUT)

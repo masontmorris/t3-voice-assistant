@@ -1,4 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import { useVoiceCallStore } from "../../voiceCall/voiceCallStore";
 import { ComposerBanner } from "./ComposerBanner";
@@ -17,6 +18,7 @@ export function VoiceCallStrip(props: {
   /** Whether this thread is waiting on the caller, which only this thread's view knows. */
   readonly waitingOnYou: boolean;
 }) {
+  const gt = useGT();
   const { phases, errors } = useVoiceCallLabels();
   const call = useVoiceCallStore((state) => state.call);
   if (call === null) return null;
@@ -30,7 +32,9 @@ export function VoiceCallStrip(props: {
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root
-        variant={call.error ? "error" : form === "waiting" ? "warning" : "default"}
+        variant={
+          call.error || call.turnFailure ? "error" : form === "waiting" ? "warning" : "default"
+        }
       >
         <ComposerBanner.Row>
           <ComposerBanner.Icon>
@@ -42,6 +46,13 @@ export function VoiceCallStrip(props: {
               <span className="min-w-0 truncate">{errors[call.error]}</span>
             ) : (
               <span className="flex min-w-0 flex-col">
+                {call.turnFailure ? (
+                  <span role="status">
+                    {call.turnFailure === "turn_timeout"
+                      ? gt("The voice reply timed out. Try speaking again.")
+                      : gt("The voice turn failed. Try speaking again.")}
+                  </span>
+                ) : null}
                 {captions.length === 0 ? (
                   <span className="text-muted-foreground">{phaseLabel}</span>
                 ) : (

@@ -17,7 +17,7 @@ from voice.t3 import fakes as F
 from voice.t3 import types as T
 from voice.t3.acts import act
 from voice.t3.acts import Kind as S
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 
 
 class ArchivedTaskCases(unittest.TestCase):

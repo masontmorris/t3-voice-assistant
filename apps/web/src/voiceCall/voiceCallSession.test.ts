@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import type { VoiceCallError } from "./voiceCallProtocol";
+import type { TranscriptSaveStatus, VoiceCallError } from "./voiceCallProtocol";
 import { openVoiceCall } from "./voiceCallSession";
 
 vi.mock("../speech/browserMicrophones", () => ({ chooseRecordingMicrophone: async () => "" }));
@@ -96,6 +96,7 @@ function setup(failAt: FailAt = null) {
   const onEnded = vi.fn((error: VoiceCallError | null) => endedWith(error));
   let listening!: () => void;
   const ready = new Promise<void>((resolve) => (listening = resolve));
+  const onTranscriptSave = vi.fn<(status: TranscriptSaveStatus) => void>();
   const session = openVoiceCall({
     url: "ws://127.0.0.1:8770/",
     secret: "s",
@@ -105,12 +106,10 @@ function setup(failAt: FailAt = null) {
       if (event.type === "ready") listening();
     },
     onEnded,
+    onTranscriptSave,
   });
   const released = () =>
-    track.stopped &&
-    context.closed &&
-    nodes.every((node) => node.disconnected) &&
-    sockets.every((socket) => socket.closed);
+    track.stopped && context.closed && nodes.every((node) => node.disconnected);
   const open = () => {
     expect(sockets).toHaveLength(1);
     const socket = sockets[0]!;
@@ -118,12 +117,16 @@ function setup(failAt: FailAt = null) {
     socket.onopen?.();
     return socket;
   };
-  const acceptHello = (socket: FakeSocket) => socket.onmessage?.({ data: '{"type":"ready"}' });
+  const acceptHello = (socket: FakeSocket, transcriptSave = false) =>
+    socket.onmessage?.({
+      data: JSON.stringify({ type: "ready", transcript_save: transcriptSave }),
+    });
   return {
     grant: () => grant(media),
     session,
     ended,
     onEnded,
+    onTranscriptSave,
     open,
     acceptHello,
     stopped,
@@ -136,16 +139,44 @@ function setup(failAt: FailAt = null) {
   };
 }
 
+it.each(["saved", "failed", "empty", "dropped"] as const)(
+  "releases the call before its transcript outcome is %s",
+  async (status) => {
+    const call = setup();
+    const socket = call.open();
+    call.acceptHello(socket, true);
+    await call.microphoneRequested;
+    call.grant();
+    await call.ready;
+    call.session.hangUp();
+    expect(socket.sent.at(-1)).toBe('{"type":"finish"}');
+    expect(await call.ended).toBeNull();
+    expect(call.released()).toBe(true);
+    expect(socket.closed).toBe(false);
+    expect(call.onTranscriptSave.mock.calls).toEqual([["saving"]]);
+    if (status === "dropped") socket.onclose?.({ code: 1006 });
+    else socket.onmessage?.({ data: JSON.stringify({ type: "transcript_save", status }) });
+    expect(call.onTranscriptSave.mock.calls).toEqual([
+      ["saving"],
+      [status === "dropped" ? "failed" : status],
+    ]);
+    expect(socket.closed).toBe(true);
+    expect(call.onEnded).toHaveBeenCalledTimes(1);
+  },
+);
+
 it.each([
   ["worklet", "microphone-failed"],
   ["node", "microphone-failed"],
 ] as const)("releases the microphone when %s setup fails", async (failAt, error) => {
   const call = setup(failAt);
-  call.acceptHello(call.open());
+  const socket = call.open();
+  call.acceptHello(socket);
   await call.microphoneRequested;
   call.grant();
   expect(await call.ended).toBe(error);
   expect(call.released()).toBe(true);
+  expect(socket.closed).toBe(true);
   expect(call.onEnded).toHaveBeenCalledTimes(1);
 });
 
@@ -195,6 +226,7 @@ it("waits for the hello to be accepted before opening the mic and sending audio"
   call.session.hangUp();
   expect(await call.ended).toBe(null);
   expect(call.released()).toBe(true);
+  expect(socket.closed).toBe(true);
 });
 
 it("a hang-up before the microphone opens stops it as soon as it arrives", async () => {
@@ -209,5 +241,28 @@ it("a hang-up before the microphone opens stops it as soon as it arrives", async
   expect(call.released()).toBe(true);
   expect(socket.closed).toBe(true);
   expect(call.nodes).toHaveLength(0);
+  expect(call.onEnded).toHaveBeenCalledTimes(1);
+});
+
+it("finishes the transcript on hang-up while microphone permission is pending", async () => {
+  const call = setup();
+  const socket = call.open();
+  call.acceptHello(socket, true);
+  await call.microphoneRequested;
+
+  call.session.hangUp();
+  expect(await call.ended).toBeNull();
+  expect(socket.sent.at(-1)).toBe('{"type":"finish"}');
+  expect(socket.closed).toBe(false);
+  expect(call.onTranscriptSave.mock.calls).toEqual([["saving"]]);
+
+  call.grant();
+  await call.stopped;
+  expect(call.released()).toBe(true);
+  expect(call.nodes).toHaveLength(0);
+  expect(socket.sent).toHaveLength(3);
+  socket.onmessage?.({ data: '{"type":"transcript_save","status":"empty"}' });
+  expect(call.onTranscriptSave.mock.calls).toEqual([["saving"], ["empty"]]);
+  expect(socket.closed).toBe(true);
   expect(call.onEnded).toHaveBeenCalledTimes(1);
 });

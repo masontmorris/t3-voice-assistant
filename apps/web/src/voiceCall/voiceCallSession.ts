@@ -8,6 +8,7 @@ import type { PlaybackMessage, PlaybackReport } from "./voiceCallPlaybackWorklet
 import {
   closeError,
   decodeVoiceServerMessage,
+  type TranscriptSaveStatus,
   type VoiceCallError,
   type VoiceServerMessage,
 } from "./voiceCallProtocol";
@@ -16,12 +17,13 @@ import type { VoiceCallEvent } from "./voiceCallState";
 export type VoiceCallSession = { readonly hangUp: () => void };
 
 type Say = Extract<VoiceServerMessage, { type: "say" }>;
+const SAVE_STATUS_TIMEOUT_MS = 20_000;
 
 /**
  * One call to the voice server: the microphone goes up as 16 kHz PCM16, the reply comes down
  * and plays. The secret is the socket's first frame, never part of the URL. `onEnded` runs once,
  * never before this returns, with no error when the caller hung up. Every way a call ends releases
- * the microphone, the audio graph and the socket.
+ * the microphone and audio graph. On hangup the socket can stay open just for the save outcome.
  */
 export function openVoiceCall(input: {
   readonly url: string;
@@ -30,6 +32,7 @@ export function openVoiceCall(input: {
   readonly threadId: string;
   readonly onEvent: (event: VoiceCallEvent) => void;
   readonly onEnded: (error: VoiceCallError | null) => void;
+  readonly onTranscriptSave: (status: TranscriptSaveStatus) => void;
 }): VoiceCallSession {
   let context: AudioContext | undefined;
   let socket: WebSocket | undefined;
@@ -37,15 +40,28 @@ export function openVoiceCall(input: {
   const nodes: AudioWorkletNode[] = [];
   const microphone = new AbortController();
   let ended = false;
+  let canObserveSave = false;
+  let saveDeadline: ReturnType<typeof setTimeout> | undefined;
 
-  const end = (error: VoiceCallError | null) => {
-    if (ended) return;
-    ended = true;
-    microphone.abort();
+  const closeSocket = () => {
     if (socket) {
       socket.onclose = socket.onmessage = socket.onopen = null;
       socket.close(1000);
     }
+  };
+  const finishSave = (status: Exclude<TranscriptSaveStatus, "saving">) => {
+    if (saveDeadline === undefined) return;
+    clearTimeout(saveDeadline);
+    saveDeadline = undefined;
+    closeSocket();
+    input.onTranscriptSave(status);
+  };
+  const end = (error: VoiceCallError | null, keepSocket = false) => {
+    if (ended) return;
+    ended = true;
+    microphone.abort();
+    if (!keepSocket) closeSocket();
+    sayings.clear();
     for (const node of nodes) {
       node.disconnect();
       node.port.close();
@@ -142,6 +158,7 @@ export function openVoiceCall(input: {
       );
     };
     ws.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (ended && (saveDeadline === undefined || typeof data !== "string")) return;
       if (data instanceof ArrayBuffer) {
         if (graph && replyRate > 0) {
           graph.play({ type: "feed", pcm: pcm16ToDeviceFloat(data, replyRate, graph.rate) });
@@ -150,15 +167,21 @@ export function openVoiceCall(input: {
       }
       const message = Option.getOrNull(decodeVoiceServerMessage(data));
       if (message === null) return;
+      if (message.type === "transcript_save") {
+        if (message.status !== "saving") finishSave(message.status);
+        return;
+      }
+      if (ended) return;
       if (message.type === "ready") {
         if (ready) return;
         ready = true;
+        canObserveSave = message.transcript_save === true;
         void startAudio(audio, resumed).then((started) => {
           if (ended || !started) return;
           graph = started;
           const { mic } = started;
           mic.port.onmessage = ({ data }: MessageEvent<unknown>) => {
-            if (data instanceof Float32Array && ws.readyState === WebSocket.OPEN) {
+            if (!ended && data instanceof Float32Array && ws.readyState === WebSocket.OPEN) {
               ws.send(floatToPcm16(data));
             }
           };
@@ -190,7 +213,10 @@ export function openVoiceCall(input: {
       }
       input.onEvent(message);
     };
-    ws.onclose = (event) => end(closeError(event.code, opened));
+    ws.onclose = (event) => {
+      if (ended) finishSave("failed");
+      else end(closeError(event.code, opened));
+    };
   };
 
   try {
@@ -208,5 +234,17 @@ export function openVoiceCall(input: {
   } catch {
     queueMicrotask(() => end("microphone-failed"));
   }
-  return { hangUp: () => end(null) };
+  return {
+    hangUp: () => {
+      if (ended) return;
+      if (!canObserveSave || socket?.readyState !== WebSocket.OPEN) {
+        end(null);
+        return;
+      }
+      socket.send(JSON.stringify({ type: "finish" }));
+      saveDeadline = setTimeout(() => finishSave("failed"), SAVE_STATUS_TIMEOUT_MS);
+      end(null, true);
+      input.onTranscriptSave("saving");
+    },
+  };
 }

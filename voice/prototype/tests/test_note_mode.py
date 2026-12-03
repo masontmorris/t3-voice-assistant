@@ -105,15 +105,22 @@ class NoteTurn(unittest.IsolatedAsyncioTestCase):
         self.voice = await prototype.Session.open("ws://unused", "voice", lambda: CLOCK)
         self.spoken = []
 
-    async def turn(self, script, source=None, decider=None, tools=None, **more):
+    async def turn(self, script, source=None, decider=None, tools=None, save_audio=True, **more):
         self.voice.script, self.voice.asked = script, 0
+        out = Path(self.tmp.name) if save_audio else None
         return await prototype.run_clip(
-            source or Source(), "c", False, "ws://unused", decider, 0.0, Path(self.tmp.name), {}, "hybrid", tools, "gated",
+            source or Source(), "c", False, "ws://unused", decider, 0.0, out, {}, "hybrid", tools, "gated",
             voice=self.voice, snapshot_mode="note", prior_utterances=EARLIER, final_decider=True, recall="note",
             speak=heard_by(self.spoken), **more)
 
 
 class NoteTurnTest(NoteTurn):
+    async def test_reply_is_delivered_when_audio_persistence_is_off(self):
+        record = await self.turn(["Glad to hear it."], save_audio=False)
+        self.assertEqual(self.spoken, ["Glad to hear it."])
+        self.assertEqual(record["replies"][0]["text"], "Glad to hear it.")
+        self.assertEqual(list(Path(self.tmp.name).glob("*.wav")), [])
+
     async def test_a_turn_with_no_lookup_gives_the_model_no_text(self):
         record = await self.turn(["Glad to hear it."])
         self.assertEqual(texts(self.voice), [], "the reply follows the turn's audio and nothing else")

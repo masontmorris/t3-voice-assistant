@@ -254,6 +254,7 @@ def reply_summary(session, mark, since, rate):
     return {
         "text": "".join(e.get("delta", "") for e in events if e["type"] == "response.output_text.delta"),
         "status": response.get("status") or done.get("error", {}).get("type"),
+        **({"generation_failed": True} if done["type"] == "error" or response.get("status") == "failed" else {}),
         "status_reason": (response.get("status_details") or {}).get("reason"),
         "function_calls": [o for o in response.get("output", []) if o.get("type") == "function_call"],
         "first_audio_after_s": audio_events[0]["_t"] - since if audio_events else None,
@@ -891,7 +892,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                    prior_tasks=(), ask_pcm=b"", simulate_tasks=True, final_decider=False,
                    recall="off", context=(), prior_results=(), asr_stagger=1, prior_replies=(),
                    task_service=None, send_checked=None, is_muted=lambda: False, reply_check=None,
-                   on_heard=None):
+                   on_heard=None, write_audio=write_pcm16):
     """One turn. `source` is a WavInput or voice/live's microphone turn: it has `name`, `stem`, `rate`, `audio_s`
     once streamed, and `stream(voice, asr)`, which returns the clock time the input ended.
 
@@ -912,7 +913,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
 
     `speak(text, pcm, done)` takes each piece of reply audio as it is generated, when the caller streams the reply
     itself, as live mode does, and one call with `done` set at the end of each reply (`answer`). The turn writes the
-    audio it spoke to `CLIP_reply.wav` and `CLIP_update.wav` either way, so a record is readable without the client's
+    audio it spoke to `CLIP_reply.wav` and `CLIP_update.wav` if `out` is set, so a record is readable without the client's
     copy. `prior_utterances` is what the person said earlier in the call, which the fact check logs against because
     the shipped snapshot no longer carries their words. The last `HISTORY_TURNS` of them also go into
     the snapshot item as numbered `call_turns`, so a question about what was said earlier has the call's own text to
@@ -1100,9 +1101,9 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                                             send_audio=send_checked, record_delivery=delivery, is_muted=is_muted)
                 replies.append({"kind": kind, "row": entry.get("row"), **reply})
                 log("reply", reply=kind, text=reply["text"])
-                if pcm:
+                if pcm and out is not None:
                     suffix = f"_{index + 1}" if index else ""
-                    write_pcm16(out / f"{stem}_{kind}{suffix}.wav", pcm, out_rate)
+                    write_audio(out / f"{stem}_{kind}{suffix}.wav", pcm, out_rate)
 
         watch = reply_check.watch if reply_check is not None else None
         action_check = reply_check.allow_actions if getattr(reply_check, "action_judge", None) else None
@@ -1167,8 +1168,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                                                          speak=speak, previous=said, hold=action_hold)
                     replies.append({"kind": "transition", **held})
                     log("reply", reply="transition", text=held["text"], flag_to_audio_s=held["first_audio_after_s"])
-                    if held_pcm:
-                        write_pcm16(out / f"{stem}_transition.wav", held_pcm, out_rate)
+                    if held_pcm and out is not None:
+                        write_audio(out / f"{stem}_transition.wav", held_pcm, out_rate)
 
                 reply, pcm = await say_acts(voice, out_rate, flagged, entry, service, turns, log,
                                             send_audio=send_checked, is_muted=is_muted, lead=transition,
@@ -1177,8 +1178,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 log("reply", reply="correction", text=reply["text"])
                 if reply["delivery"] == "sent":
                     service.t3.spoke(plan.update)
-                if pcm:
-                    write_pcm16(out / f"{stem}_correction.wav", pcm, out_rate)
+                if pcm and out is not None:
+                    write_audio(out / f"{stem}_correction.wav", pcm, out_rate)
 
         if snapshot_mode == "before-audio" and prior_snapshot is not None:
             injection.append(await create_item(voice, user_text(SNAPSHOT_PREFIX, prior_snapshot)))
@@ -1330,8 +1331,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             if reply is not None:
                 replies.append({"kind": "snapshot", **reply})
                 log("reply", reply="snapshot", text=reply["text"], delivery=reply.get("delivery"))
-                if reply_pcm:
-                    write_pcm16(out / f"{stem}_reply.wav", reply_pcm, out_rate)
+                if reply_pcm and out is not None:
+                    write_audio(out / f"{stem}_reply.wav", reply_pcm, out_rate)
                 await correct()
         elif (item := shown(snapshot, snapshot_mode, adapter.text())) is None:
             pass
@@ -1356,8 +1357,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                                             speak=speak, previous=prior_replies, hold=action_hold, **extra)
             replies.append({"kind": "snapshot", **reply})
             log("reply", reply="snapshot", text=reply["text"])
-            if reply_pcm:
-                write_pcm16(out / f"{stem}_reply.wav", reply_pcm, out_rate)
+            if reply_pcm and out is not None:
+                write_audio(out / f"{stem}_reply.wav", reply_pcm, out_rate)
 
         # A turn kept to its T3 line says nothing more, and T3 news never rides on a turn: it waits for a quiet moment
         # (the live server's idle path).
@@ -1392,8 +1393,8 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                                                         speak=speak, previous=said, hold=action_hold, **extra)
             replies.append({"kind": "update", "injection": injection_update, **update_reply})
             log("reply", reply="update", text=update_reply["text"])
-            if update_pcm:
-                write_pcm16(out / f"{stem}_update.wav", update_pcm, out_rate)
+            if update_pcm and out is not None:
+                write_audio(out / f"{stem}_update.wav", update_pcm, out_rate)
             await correct()
 
         unanswered = getattr(service, "unanswered", None)

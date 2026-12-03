@@ -12851,5 +12851,11 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "77c890322a492aba": "Saving call transcript…",
+  "0584cde06388de3b": "Call transcript saved.",
+  "12c68fdb1edc47ed": "Could not confirm the call transcript was saved.",
+  "5347e5531aedc8b1": "Check the call's thread and make sure T3 is connected.",
+  "60c7b69caa20301c": "The voice reply timed out. Try speaking again.",
+  "3ae9a13780168818": "The voice turn failed. Try speaking again."
 }
