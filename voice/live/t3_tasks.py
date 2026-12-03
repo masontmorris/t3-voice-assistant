@@ -458,14 +458,20 @@ class T3Tasks:
                                                 self.project_names().get(state.project_id), now)
             return state
 
-    def record_call(self, thread_id: str, call_id: str, started_at: str, ended_at: str, lines: list[dict]) -> bool:
-        """Record a call on its thread, replaying the same write once if T3 is briefly unavailable."""
+    def record_call(self, thread_id: str, call_id: str, started_at: str, ended_at: str, lines: list[dict],
+                    *, deadline: float) -> bool:
+        """Record a call on its thread, starting each attempt before the save deadline."""
         with self.lock:
-            seam = self.follow.ensure(time.monotonic())
+            now = time.monotonic()
+            if now >= deadline:
+                return False
+            seam = self.follow.ensure(now)
         if seam is None:
             return False
         request_id = ulid()
         for _ in range(2):
+            if time.monotonic() >= deadline:
+                return False
             try:
                 seam.record_call(request_id, thread_id, call_id, started_at, ended_at, lines)
             except (SeamRefused, SeamProtocolError, SeamConnectionEnded):

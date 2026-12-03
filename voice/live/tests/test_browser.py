@@ -399,6 +399,40 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
                              {"type": "transcript_save", "status": "saved"})
         self.assertEqual([call[2] for call in recovered.calls if call[0] == "record_call"], ["t5"])
 
+    async def test_a_save_that_times_out_reconnecting_does_not_write_after_recovery(self):
+        seam = F.FakeSeam(read=F.state(thread="t5"))
+        recovered = F.FakeSeam()
+        reconnecting, resume, finished = threading.Event(), threading.Event(), threading.Event()
+        self.live.t3 = t3 = tasks_over(self, seam)
+        record = t3.record_call
+
+        def connect():
+            reconnecting.set()
+            resume.wait(5)
+            return recovered
+
+        def record_call(*args, **kwargs):
+            try:
+                return record(*args, **kwargs)
+            finally:
+                finished.set()
+
+        t3.record_call = record_call
+        with mock.patch.object(server, "RECORD_TIMEOUT_S", 0.2):
+            async with await self.browser() as ws:
+                await self.start_thread_call(ws)
+                t3.follow.socket_end(T.UNREACHABLE, 0)
+                t3.follow.connect = connect
+                try:
+                    await self.request_transcript_status(ws)
+                    self.assertTrue(await asyncio.to_thread(reconnecting.wait, 5))
+                    self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                     {"type": "transcript_save", "status": "failed"})
+                finally:
+                    resume.set()
+                self.assertTrue(await asyncio.to_thread(finished.wait, 5))
+        self.assertEqual([call[0] for call in recovered.calls if call[0] == "record_call"], [])
+
     async def test_a_second_call_keeps_its_t3_state_while_the_first_one_is_still_saving(self):
         states = {tid: F.state(thread=tid, title=title) for tid, title in (("t5", "Add a clamp helper"),
                                                                            ("t6", "Fix the flaky ASR test"))}

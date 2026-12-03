@@ -900,9 +900,11 @@ class Conversation:
     @staticmethod
     async def save_transcript(t3, thread, call_id, started, ended, lines):
         """Record a finished call's transcript on its thread, within RECORD_TIMEOUT_S."""
+        deadline = time.monotonic() + RECORD_TIMEOUT_S
         try:
             done = await asyncio.wait_for(
-                asyncio.to_thread(t3.record_call, thread, call_id, started, ended, lines), RECORD_TIMEOUT_S)
+                asyncio.to_thread(t3.record_call, thread, call_id, started, ended, lines, deadline=deadline),
+                max(0, deadline - time.monotonic()))
         except TimeoutError:
             print("call transcript was not recorded: T3 did not answer in time", flush=True)
             return False
