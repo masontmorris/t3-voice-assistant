@@ -42,6 +42,22 @@ class Rig:
                           owns=lambda: self.state["owns"])
 
 
+class ActionClaims(unittest.IsolatedAsyncioTestCase):
+    async def test_playback_needs_a_positive_verdict_and_a_claim_needs_an_action_result(self):
+        result = [{"kind": "responded", "slots": {"thread": "Example Thread", "decision": "approve"}}]
+        for verdict, results, allowed in (
+                (CHAT, [], True),
+                (Claim(0.03, 0.02, supported=0.95), result, True),
+                (Claim(0.03, 0.02, supported=0.95), [], False),
+                (WRONG, result, False),
+                (Claim(0.4, 0.3, supported=0.3), result, False),
+                (Claim(error="no reading"), result, False)):
+            with self.subTest(verdict=verdict, results=results):
+                check = Rig().check()
+                check.action_judge = lambda text, action_results: verdict
+                self.assertEqual(await check.allow_actions(REPLY, results), allowed)
+
+
 class WrongReply(unittest.IsolatedAsyncioTestCase):
     async def run_check(self, rig):
         check = rig.check()

@@ -234,6 +234,7 @@ WORDLESS_MAX_VOICED_MS = 250
 ASR_FINAL_TIMEOUT_S = 30
 UNHEARD_NOTE = (NOTE_OPEN + "you could not get them an answer just now. Tell them so in a few words, and that they "
                 "can ask again. Say nothing about any thread or task.]")
+UNVERIFIED_LINE = "Sorry, I can't verify that."
 TRANSITION_NOTE = (NOTE_OPEN + "your last reply about their coding thread was wrong. Take it back now: say you need "
                    "to double check it. Say nothing else about the thread, and ask them nothing.]")
 # A line this short is not logged as a repeat: "I understand." twice is conversation, not a stale reply.
@@ -372,27 +373,40 @@ async def stream_reply(session, rate, since, out=None, stop=None, **response):
     stopping early is the only way to leave less of a reply behind. Returns the response's summary and audio."""
     await floor_free(session)
     mark = len(session.events)
-    await session.send(type="response.create", **({"response": response} if response else {}))
+    request = asyncio.create_task(session.send(type="response.create", **({"response": response} if response else {})))
     seen, audio_at, text, stopping = mark, bisect.bisect_left(session.audio, (mark,)), "", False
     done = None
-    while done is None:
-        await session.wait_for(*STREAM_EVENTS, after=seen)
-        while done is None and seen < len(session.events):
-            event = session.events[seen]
-            kind = event.get("type")
-            if kind == "response.output_text.delta":
-                text += event.get("delta", "")
-                if stop is not None and not stopping and stop(text):
-                    stopping = True
+    try:
+        await asyncio.shield(request)
+        while done is None:
+            await session.wait_for(*STREAM_EVENTS, after=seen)
+            while done is None and seen < len(session.events):
+                event = session.events[seen]
+                kind = event.get("type")
+                if kind == "response.output_text.delta":
+                    text += event.get("delta", "")
+                    if stop is not None and not stopping and stop(text):
+                        await session.send(type="response.cancel")
+                        stopping = True
+                elif kind == "response.output_audio.delta":
+                    while session.audio[audio_at][0] < seen:
+                        audio_at += 1
+                    if out is not None:
+                        out(text, session.audio[audio_at][1])
+                elif kind in ("response.done", "error"):
+                    done = event
+                seen += 1
+    except asyncio.CancelledError:
+        try:
+            await request
+            terminal = ("response.done", "error")
+            if not any(e.get("type") in terminal for e in session.events[seen:]):
+                if not stopping:
                     await session.send(type="response.cancel")
-            elif kind == "response.output_audio.delta":
-                while session.audio[audio_at][0] < seen:
-                    audio_at += 1
-                if out is not None:
-                    out(text, session.audio[audio_at][1])
-            elif kind in ("response.done", "error"):
-                done = event
-            seen += 1
+                await session.wait_for(*terminal, after=seen)
+        except (asyncio.CancelledError, OSError, WebSocketException):
+            await session.close()
+        raise
     return reply_summary(session, mark, since, rate)
 
 
@@ -446,10 +460,12 @@ async def answer(session, rate, since, sources, log, speak=None, previous=(), wa
             speak(text, chunk, False)
 
     reply, _ = await stream_reply(session, rate, since, out, **response)
-    if hold is not None:
+    if hold is not None and pcm:
         if not await hold(reply["text"]):
-            return {**reply, "speech_s": 0.0, "delivery": "refused"}, b""
-        if speak is not None and pcm:
+            return {**reply, "first_audio_after_s": None, "speech_s": 0.0, "delivery": "refused"}, b""
+        reply["first_audio_generated_after_s"] = reply["first_audio_after_s"]
+        reply["first_audio_after_s"] = session.clock() - since
+        if speak is not None:
             speak(reply["text"], bytes(pcm), False)
     if watch is not None:
         # The text is complete here and its audio is still playing: the reply check starts now and never holds it.
@@ -560,8 +576,10 @@ async def relay_draft(session, rate, since, line, abandoned=lambda: False, attem
     """The call's own voice says the checked draft. The response stops at the first word that is not the draft's, so
     a reply that goes off the words leaves only its start in the session. `abandoned()` is true once the turn is
     cancelled or muted; a relay that finds it so after the floor opens makes no response."""
-    text = speakable(line, "relay_draft").text
+    return await _relay_text(session, rate, since, speakable(line, "relay_draft").text, abandoned, attempt)
 
+
+async def _relay_text(session, rate, since, text, abandoned, attempt):
     async def generate():
         try:
             await floor_free(session)
@@ -588,6 +606,23 @@ async def relay_draft(session, rate, since, line, abandoned=lambda: False, attem
         # The next turn shares this socket and must start after the discarded response ends.
         await response
         raise
+
+
+async def say_unverified(session, rate, since, speak, is_muted):
+    for attempt in range(MAX_RELAYS):
+        reply, pcm = await _relay_text(session, rate, since, UNVERIFIED_LINE, is_muted, attempt)
+        if (reply["status"] == "completed" and not reply["function_calls"] and pcm
+                and recites(reply["text"], UNVERIFIED_LINE) and not is_muted()):
+            reply["first_audio_generated_after_s"] = reply["first_audio_after_s"]
+            reply["first_audio_after_s"] = session.clock() - since
+            if speak is not None:
+                speak(reply["text"], pcm, False)
+                speak(reply["text"], b"", True)
+            return {**reply, "delivery": "sent"}
+        if (is_muted() or reply["status"] not in ("completed", "cancelled", "incomplete")
+                or reply.get("status_reason") == "turn_detected"):
+            break
+    return {**reply, "first_audio_after_s": None, "speech_s": 0.0, "delivery": "refused"}
 
 
 # The whole hold on a withdrawing reply, the wait for the check's lock included. The check takes a median 23 ms and at
@@ -900,7 +935,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
     to speak about says the lookup's reply and then the T3 line. A turn whose words answered a T3 question, and a turn
     in any other mode, says only its T3 line.
 
-    `reply_check` (voice/live/replycheck.py) watches each free reply once its text is complete. A reply that says
+    `reply_check` (voice/live/replycheck.py) can hold free audio for action evidence and watches released replies. A reply that says
     something about a thread that T3 does not support is corrected after it: the turn says a typed correction in the
     call's voice, or leaves it for the quiet moment when the caller is already talking.
 
@@ -1069,6 +1104,14 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                     write_pcm16(out / f"{stem}_{kind}{suffix}.wav", pcm, out_rate)
 
         watch = reply_check.watch if reply_check is not None else None
+        action_check = reply_check.allow_actions if getattr(reply_check, "action_judge", None) else None
+
+        async def hold_actions(text):
+            evidence = getattr(service, "action_results", None)
+            results = evidence() if evidence is not None else []
+            return not is_muted() and await action_check(text, results) and not is_muted()
+
+        action_hold = hold_actions if action_check is not None else None
 
         async def answer_withdrawn(hold, sources, more):
             """The free reply of a turn that took a pick question back, held for the check. A refused one is never
@@ -1078,16 +1121,19 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             the note out or quoted the old question (withdraw_eval, 26 of 26), so the rest of the turn is what its
             tasks say. A line that is not said falls to the turn's own ladder (`unanswered`, then the voice's own
             words)."""
+            async def hold_both(text):
+                return await hold(text) and (action_hold is None or await action_hold(text))
+
             reply, pcm = await answer(voice, out_rate, audio_end, sources, log, speak=speak, previous=prior_replies,
-                                      watch=watch, hold=hold)
+                                      watch=watch, hold=hold_both)
             if reply.get("delivery") != "refused":
                 return reply, pcm
             replies.append({"kind": "snapshot", **reply})
             log("reply", reply="snapshot", text=reply["text"], delivery="refused")
-            if more:
+            if more and hold.why is not None:
                 note = REOFFERED_NOTE if hold.why == "offers" else UNREAD_NOTE
                 _, reply, pcm = await speak_note(voice, out_rate, audio_end, note, sources, log, speak=speak,
-                                                 previous=prior_replies, watch=watch, hold=hold)
+                                                 previous=prior_replies, watch=watch, hold=hold_both)
                 if reply.get("delivery") != "refused":
                     return reply, pcm
                 replies.append({"kind": "snapshot", **reply})
@@ -1113,11 +1159,11 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
 
                 async def transition():
                     """The holding line: the voice, in its own words, takes back what it said and says it is checking.
-                    It is a free reply, so it is not itself checked against T3."""
+                    It is held for the action-claim check, not the thread-state check."""
                     if is_muted():
                         return
                     _, held, held_pcm = await speak_note(voice, out_rate, flagged, TRANSITION_NOTE, [], log,
-                                                         speak=speak, previous=said)
+                                                         speak=speak, previous=said, hold=action_hold)
                     replies.append({"kind": "transition", **held})
                     log("reply", reply="transition", text=held["text"], flag_to_audio_s=held["first_audio_after_s"])
                     if held_pcm:
@@ -1261,7 +1307,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 reply = None
             elif noted and not heard:
                 _, caught, caught_pcm = await speak_note(voice, out_rate, audio_end, NOT_CAUGHT_NOTE, [], log,
-                                                         speak=speak)
+                                                         speak=speak, hold=action_hold)
                 replies.append({"kind": "not_caught", **caught})
                 log("reply", reply="not_caught", text=caught["text"])
                 reply = None
@@ -1269,17 +1315,17 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 reply, reply_pcm = await answer_withdrawn(hold, sources, asks_more(closed.get("final_decision")))
             elif noted:
                 reply, reply_pcm = await answer(voice, out_rate, audio_end, sources, log, speak=speak,
-                                                previous=prior_replies, watch=watch)
+                                                previous=prior_replies, watch=watch, hold=action_hold)
             elif service.correction is ASK_WHAT_CHANGED:
                 reply, reply_pcm = fixed_reply(ASK_INSTEAD_LINE, ask_pcm, out_rate, clock() - audio_end), ask_pcm
                 if reply_pcm and speak is not None:
                     speak(reply["text"], reply_pcm, True)
                 elif send_checked is not None:
                     _, reply, reply_pcm = await speak_note(
-                        voice, out_rate, audio_end, ASK_NOTE, sources, log, speak=speak)
+                        voice, out_rate, audio_end, ASK_NOTE, sources, log, speak=speak, hold=action_hold)
             else:
                 reply, reply_pcm = await answer(voice, out_rate, audio_end, sources, log, speak=speak,
-                                                previous=prior_replies, watch=watch)
+                                                previous=prior_replies, watch=watch, hold=action_hold)
             if reply is not None:
                 replies.append({"kind": "snapshot", **reply})
                 log("reply", reply="snapshot", text=reply["text"], delivery=reply.get("delivery"))
@@ -1306,7 +1352,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             log("injection", items=injection)
             reply, reply_pcm = await answer(voice, out_rate, audio_end,
                                             [adapter.text(), *prior_utterances, read_before, item], log,
-                                            speak=speak, previous=prior_replies, **extra)
+                                            speak=speak, previous=prior_replies, hold=action_hold, **extra)
             replies.append({"kind": "snapshot", **reply})
             log("reply", reply="snapshot", text=reply["text"])
             if reply_pcm:
@@ -1337,12 +1383,12 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             if snapshot_mode == "note":
                 injection_update, update_reply, update_pcm = await speak_note(
                     voice, out_rate, boundary, updates, [adapter.text(), *prior_utterances], log,
-                    speak=speak, previous=said, watch=watch, **extra)
+                    speak=speak, previous=said, watch=watch, hold=action_hold, **extra)
             else:
                 injection_update = await create_item(voice, user_text(UPDATE_PREFIX, updates))
                 update_reply, update_pcm = await answer(voice, out_rate, boundary,
                                                         [adapter.text(), *prior_utterances, updates], log,
-                                                        speak=speak, previous=said, **extra)
+                                                        speak=speak, previous=said, hold=action_hold, **extra)
             replies.append({"kind": "update", "injection": injection_update, **update_reply})
             log("reply", reply="update", text=update_reply["text"])
             if update_pcm:
@@ -1358,11 +1404,21 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 entry, words, delivered = fallback
                 await say_t3([entry], "t3", audio_end, words=words, delivered=lambda _, state: delivered(state),
                              render_context=False)
-            if not any(r["speech_s"] for r in replies) and not is_muted() and not closed.get("standalone_approval"):
+            if (not any(r["speech_s"] or (action_hold is not None and r.get("delivery") == "refused") for r in replies)
+                    and not is_muted() and not closed.get("standalone_approval")):
                 # Otherwise the voice can say in its own words that it has no answer.
-                _, held, held_pcm = await speak_note(voice, out_rate, clock(), UNHEARD_NOTE, [], log, speak=speak)
+                _, held, held_pcm = await speak_note(voice, out_rate, clock(), UNHEARD_NOTE, [], log,
+                                                     speak=speak, hold=action_hold)
                 replies.append({"kind": "no_answer", **held})
                 log("reply", reply="no_answer", text=held["text"])
+        if (action_hold is not None and not is_muted() and not interrupted
+                and not any(r["speech_s"] for r in replies) and any(r.get("delivery") == "refused" for r in replies)):
+            held = await say_unverified(voice, out_rate, clock(), speak, is_muted)
+            replies.append({"kind": "no_answer", **held})
+            log("reply", reply="no_answer", text=held["text"], delivery=held.get("delivery"))
+        if action_check is not None:
+            for record in reply_check.take_records():
+                log("claim_check", **record)
 
     except asyncio.CancelledError:
         # The caller spoke before anything of this turn was heard, and the next turn carries these words on: the

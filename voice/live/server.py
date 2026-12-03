@@ -70,13 +70,13 @@ restarts was wrong: turn 10 answered the first line of the seed, and turns 17 an
 when the call's first turn starts and a changed prompt file applies from the next call. How many turns fit in the
 slot is in docs/voice/live-call3-fix.md.
 
-A reply is heard while it is generated: each piece of audio goes to the client the moment the model makes it. After
+A reply outside T3 is heard while it is generated. After
 the reply, `voice/live/facts.py` reads the days, dates, times, numbers and places in it and asks whether the person
 said them in this call or a lookup gave them, and the turn's record keeps what that check would have refused. It is
 a log and nothing else: it never holds, cuts, mutes or regenerates a reply (docs/voice/live-fact-check.md).
 
-With --t3 on and the local d1-2B running, a free reply that says something about a thread is also checked against T3,
-beside the reply and never in front of it (`voice/live/replycheck.py`). One that T3 does not support is corrected:
+With --t3 on, a free reply is held until its action claims pass against the turn's typed results
+(`voice/live/replycheck.py`). Thread-state claims are also checked during playback. One that T3 does not support is corrected:
 the rest of its audio is stopped through the barge-in path and a typed correction is spoken in its place, or, once it
 has finished playing, spoken as a follow-up, or, while the caller is talking, held for a quiet moment
 (docs/voice/live-reply-check.md).
@@ -132,13 +132,14 @@ from voice.prototype.realtime import VOICE_HOME, Server, Session, write_pcm16
 from voice.prototype.run import (FORMAT_LINES, NOTE_PERSONA, PERSONA, by_ear, create_item, floor_free,
                                  heard_prefix, interrupted_note, plain_text, run_clip, say_acts, update_session)
 from voice.live.ledger import ConversationLedger
+from voice.t3.acts import recites
 from voice.t3.speech import speakable
 from voice.live.replycheck import ReplyCheck
 from voice.live.transcript import CallTranscript
 from voice.live.t3_tasks import local_summariser, summariser_choices
-from voice.live.t3_tasks import Poller, T3Registry, T3TaskService, T3Tasks, Words, default_journal, \
+from voice.live.t3_tasks import ACTION_CLAIM_SCOPE, Poller, T3Registry, T3TaskService, T3Tasks, Words, default_journal, \
     default_model, default_origin, default_token_file, live_writer
-from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S
+from voice.t3.verify import CLAIM_TIMEOUT_S, VERIFY_TIMEOUT_S, Claim
 from voice.t3.verify import Decider as SpeechDecider
 from voice.t3.verify import default_decider as default_speech_decider
 from voice.prototype.segmenter import SEGMENTERS, use_decider_cache
@@ -945,10 +946,21 @@ class Conversation:
         self.playback.stop(now)
 
     def reply_check(self, turn):
-        """The check of this turn's free replies against T3, or None without a thread service or a decider for it."""
+        """The checks of this turn's free replies, or None without a T3 thread service."""
         live = self.live
-        if live.t3 is None or live.claims is None:
+        if live.t3 is None:
             return None
+        claims = live.claims or getattr(live.t3, "decider", None)
+        judge = getattr(claims, "claims", None)
+
+        def action_judge(text, results):
+            if judge is not None:
+                return judge(text, {}, results, action_scope=ACTION_CLAIM_SCOPE)
+            if any(recites(text, line) for line in ("Hi", "Hello", "Hey", "Good morning", "Good afternoon",
+                                                    "Good evening", "Hi, how can I help?", "Hello, how can I help?",
+                                                    "How can I help?", "You're welcome", "Thanks", "Goodbye")):
+                return Claim(nothing=1.0)
+            return Claim(error="no action claim judge")
 
         def playing():
             if not turn.replies or turn.out_rate is None:
@@ -958,7 +970,8 @@ class Conversation:
             return max(0.0, sent_s - remaining), sent_s
 
         return ReplyCheck(
-            facts=live.t3.claim_facts, judge=live.claims.claims, reoffers=live.claims.reoffers,
+            facts=live.t3.claim_facts, judge=judge or (lambda *_: Claim(error="no thread claim judge")),
+            reoffers=getattr(claims, "reoffers", None), action_judge=action_judge,
             correction=lambda thread_id, replying_to: live.t3.correction(thread_id, replying_to),
             playing=playing, muted=lambda: turn.muted,
             owns=lambda: self.playback.turn in (None, turn.n),
@@ -1415,7 +1428,7 @@ async def main_async(args):
                   f"{'on' if t3.model else 'off'}", flush=True)
         # A free reply is checked against T3 by the summary gate's d1-2B, on a connection of its own.
         claims = SpeechDecider(D1Client(gate, timeout_s=CLAIM_TIMEOUT_S)) if gate and t3 is not None else None
-        print(f"reply check {'on' if claims else 'off (no local d1-2B: --local-text off)'}", flush=True)
+        print(f"reply check {'local' if claims else 'T3 decider' if t3 is not None else 'off (no T3)'}", flush=True)
         live = Live(args, url, decider, tools, out, cloud_lock,
                     eou=eou, secret=secret, claims=claims)
         live.news = news

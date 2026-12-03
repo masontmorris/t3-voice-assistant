@@ -110,6 +110,14 @@ class Check(unittest.TestCase):
             self.assertIsNone(Decider(client).reoffers("Which one?", ["A", "B"])[0],
                               "a re-offer check that did not finish has no answer, and the reply waiting on it is not said")
 
+    def test_action_claim_request_carries_the_integration_scope_and_typed_results(self):
+        scope = "Calendar event creation only"
+        results = [{"kind": "created", "slots": {"title": "Review"}}]
+        body = claim_request("Review was created.", {}, results, action_scope=scope)
+        self.assertEqual(body["state"]["action_scope"], scope)
+        self.assertEqual(body["state"]["action_results"], results)
+        self.assertNotIn("T3", body["state"]["context"])
+
     def test_an_answer_that_is_not_a_reading_flags_nothing(self):
         class Bad:
             def __init__(self, record):

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from voice.live.facts import ungrounded
 from voice.live.replycheck import ReplyCheck
+from voice.live.server import Conversation
 from voice.prototype import run as prototype
 from voice.prototype.tasks import MockTaskService
 from voice.prototype.tests import isolate_decider_cache
@@ -227,6 +228,96 @@ class CorrectingService(MockTaskService):
 
     def give_back_withdrawn(self, question):
         self.given_back.append(question)
+
+
+class ActionClaimTurn(NoteTurn):
+    async def test_a_cancelled_buffered_reply_drains_before_the_next_turn(self):
+        send = self.voice.send
+        buffered, cancelling, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        cancelled = False
+
+        async def send_with_delayed_response(**event):
+            nonlocal cancelled
+            if event["type"] == "response.create" and not buffered.is_set():
+                self.voice.sent.append(event)
+                await self.voice.push({"type": "response.output_text.delta", "delta": "Old reply."})
+                await self.voice.push({"type": "response.output_audio.delta", "delta": "AQA="})
+            elif event["type"] == "response.cancel":
+                cancelled = True
+                self.voice.sent.append(event)
+                cancelling.set()
+                await finish.wait()
+                await self.voice.push({"type": "response.done", "response": {"status": "cancelled"}})
+            else:
+                if event["type"] == "response.create" and not cancelled:
+                    await self.voice.push({"type": "response.done", "response": {"status": "completed"}})
+                await send(**event)
+
+        wait_for = self.voice.wait_for
+
+        async def wait_until_buffered(*types, after=0, **kwargs):
+            if "response.done" in types and after == len(self.voice.events) and self.voice.audio:
+                buffered.set()
+            return await wait_for(*types, after=after, **kwargs)
+
+        self.voice.send = send_with_delayed_response
+        self.voice.wait_for = wait_until_buffered
+        check = self.no_judge()
+        first = asyncio.create_task(self.turn([], reply_check=check))
+        await asyncio.wait_for(buffered.wait(), 1)
+        self.assertEqual(self.spoken, [], "the first audio chunk is still held")
+        first.cancel()
+        await asyncio.wait({first, asyncio.create_task(cancelling.wait())}, return_when=asyncio.FIRST_COMPLETED)
+        still_draining = not first.done()
+        finish.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        record = await self.turn(["Hello."], reply_check=check)
+        self.assertEqual(record["replies"][0]["text"], "Hello.")
+        self.assertEqual(self.spoken, ["Hello."])
+        self.assertTrue(still_draining)
+
+    async def test_without_a_t3_action_judge_a_greeting_is_spoken(self):
+        check = self.no_judge()
+        await self.turn(["Hi! How can I help?"], reply_check=check)
+        self.assertEqual(self.spoken, ["Hi! How can I help?"])
+
+    async def test_without_a_t3_action_judge_an_approval_claim_gets_a_safe_reply(self):
+        check = self.no_judge()
+        await self.turn(["It's approved.", "Sorry, I can't verify that."], reply_check=check)
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+
+    async def test_the_safe_reply_retries_when_the_voice_paraphrases_it(self):
+        await self.turn(["It's approved.", "Sorry, I can't verify that approval.", "Sorry, I can't verify that."],
+                        reply_check=self.no_judge())
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+        self.assertIn("Reply with only the quoted words", texts(self.voice)[-1])
+
+    def no_judge(self):
+        t3 = SimpleNamespace(decider=None, claim_facts=lambda: None, correction=lambda *_: None)
+        call = SimpleNamespace(live=SimpleNamespace(t3=t3, claims=None))
+        return Conversation.reply_check(call, SimpleNamespace(muted=False))
+
+    async def test_a_free_reply_cannot_announce_an_action_without_current_turn_evidence(self):
+        claim = "The thread is now set to proceed."
+        seen = []
+
+        def judge(text, action_results):
+            seen.append((text, action_results))
+            return Claim(0.95, 0.02)
+
+        check = ReplyCheck(facts=lambda: ("t1", {"thread": "clamp helper"}),
+                           judge=lambda text, facts: Claim(0.95, 0.02),
+                           correction=lambda thread, text: None, playing=lambda: None, muted=lambda: False,
+                           speaking=lambda: False, stop_playback=lambda: None)
+        check.action_judge = judge
+        record = await self.turn([claim, "Sorry, I can't verify that."], reply_check=check)
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+        self.assertEqual(seen, [(claim, [])])
+        self.assertEqual(record["replies"][0]["delivery"], "refused")
+        self.assertIsNone(record["replies"][0]["first_audio_after_s"])
+        self.assertEqual([e["action"] for e in record["timeline"] if e["kind"] == "claim_check"],
+                         ["refused before playback"])
 
 
 class ReplyCheckTurn(NoteTurn):

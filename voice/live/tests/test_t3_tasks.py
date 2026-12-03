@@ -2647,6 +2647,11 @@ class Respond(unittest.TestCase):
                 service.sync(0)
             else:
                 service.answer(service.open_question(), reply, n)
+            if n == 1:
+                self.assertEqual(service.action_results(), [])
+            elif n == 2:
+                result, = service.action_results()
+                self.assertEqual((result["kind"], result["slots"]["decision"]), ("responded", "approve"))
             lines = [e for e in service.snapshot("utt_1", reply or "...")["tasks"] if e.get("acts")]
             for entry in lines:
                 service.record_delivery(entry, "sent")
@@ -3340,6 +3345,9 @@ class NewsBeforeTheCall(unittest.TestCase):
             t3.spoke(answer)
             answer = t3.answer("Yes.", 2)
         self.assertEqual((said(answer), answer.sequences), ([("done", "Add a clamp helper", "completed")], (200, 210)))
+        service = T3TaskService(SimpleNamespace(), "conv_turn_001", 0.0, None, holds_side_effects=False, t3=t3)
+        service._answered(answer, "How is the clamp helper thread?", 2, ASK)
+        self.assertEqual(service.action_results(), [], "a historical status is not a new completion")
         t3.spoke(answer)
         self.assertEqual(t3.follow.journal.earlier_lines, [], "said once, then spent")
 
