@@ -47,20 +47,21 @@ Merged into `voice/app-call`:
   follow-up assert a supported one-day advance without an XFAIL;
   [#127](https://github.com/masontmorris/t3-voice-assistant/pull/127) keeps calls visible and endable across app routes;
   [#128](https://github.com/masontmorris/t3-voice-assistant/pull/128) adds GitHub-hosted Voice CI and the real-app call scenario;
+  [#129](https://github.com/masontmorris/t3-voice-assistant/pull/129) adds the supported Linux/NVIDIA first-call installer,
+  setup entry point, and authenticated readiness probe;
   [#130](https://github.com/masontmorris/t3-voice-assistant/pull/130) restores Voice CI after the global indicator merge
   by adding six seam entries and updating the denied-mic scenario to expect the server handshake before mic access.
 
-Open at this snapshot: [#129](https://github.com/masontmorris/t3-voice-assistant/pull/129) adds the supported Linux/NVIDIA first-call installer,
-setup entry point and authenticated readiness probe; [#106](https://github.com/masontmorris/t3-voice-assistant/pull/106)
+Open at this snapshot: [#106](https://github.com/masontmorris/t3-voice-assistant/pull/106)
 trims unheard audio context after barge-in; [#105](https://github.com/masontmorris/t3-voice-assistant/pull/105) covers
 relative dates in the dev forecast. Don't duplicate in-flight work.
 
-The release audit reported **12/13 on T4** (forecast TLS timeout) and **30/30 archive replay**. Those were historical
-results, not a run on the current head. #126 verified its deterministic lookup path across eight cities with zero
-socket connects or subprocess launches, but not the full post-fix GPU gate. #129 reported one scripted first call and
-saved transcript on a T4, not a packaged or physical-mic run. The [whole-call gate](README.md#before-merging-a-change-to-the-call)
-still documents intermittent short confirmations and withdrawn questions, plus the sandbox approval XFAIL. A green
-fixture replay, a scripted Chromium scenario, and a live model/audio pass are three different kinds of evidence.
+The [whole-call gate](README.md#before-merging-a-change-to-the-call) passed **13/13** on T4 at
+[`0b292a2`](https://github.com/masontmorris/t3-voice-assistant/commit/0b292a2ec1462bd57dea69e4e53834483785d8bd),
+with fixture-backed lookups. It took **13.5 min** and made **181 hosted decider calls**, with **0 errors and 0 fallbacks**.
+First audio took a median of **3.173 s**, with a minimum of **1.996 s** and a maximum of **5.309 s** across 41 turns.
+Archive replay passed **19/19** and claims passed **11/11** on the same head. The `--long` set did not run.
+#129 reported one scripted first call and saved transcript on a T4, not a packaged or physical-mic run.
 
 White Circle was benchmarked and rejected for production claims checking: **32.7% false positives** and weak grounding
 against opposite states. Don't substitute it for the local claims-checker work. Liquid's hosted `d1.2` decider is
@@ -141,7 +142,7 @@ by default; don't commit or publish private audio, transcripts, or credentials.
 
 1. Recheck #129 against the Voice CI fix from #130. Prove the supported first-call flow, including readiness and
    environment identity before mic access, and keep unsupported platforms explicit.
-2. Establish a clean GPU baseline after #126 and run the long gate. Tackle the highest reproducible misses first:
+2. Run the long gate. Tackle the highest reproducible misses first:
    short-yes segmentation/ASR, withdrawal and barge-in routing, checked reply/recital audio delivery (including Case
    01), and opposite-state claim grounding. Fix the reusable harness, prompt, routing or audio primitive, not a
    one-off scenario phrase. Use a failing-before replay plus live gate evidence for model/audio behavior. Fine-tune
