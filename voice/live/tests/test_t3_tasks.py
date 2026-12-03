@@ -442,6 +442,38 @@ class Wordings:
 
 
 class Retries(unittest.TestCase):
+    def test_unnamed_no_pending_reply_does_not_read_retry_feedback_as_a_thread_title(self):
+        line = "There is no pending request to answer."
+        leaked = "Earlier draft problems isn't waiting on any request."
+
+        class Writer(FakeText):
+            def complete(self, messages):
+                self.calls += 1
+                body = json.loads(messages[-1]["content"].removeprefix("New record: "))
+                return {"text": leaked if "earlier draft problems" in body else line}
+
+        class RejectFirst(F.Agree):
+            def verify(self, acts, text, *, fresh=0):
+                if fresh == 2 or text == leaked:
+                    return Verdict(True)
+                return Verdict(False, problems=("unsupported",))
+
+        seam = F.FakeSeam()
+        seam.listing = listing(("t5", "Add a clamp helper"))
+        t3 = tasks_over(self, seam)
+        writer = Writer()
+        t3.speech.writer = Lane(writer)
+        t3.speech.decider = RejectFirst()
+        update = t3.about("k1", APPROVE, "I approve.", 0)
+        self.assertEqual(update.acts, (act(S.NOTHING_PENDING),))
+        self.assertIsNone(t3.say(update).line)
+        self.assertEqual((update.tries, update.problems, update.refused), (1, ("unsupported",), (line,)))
+        draft = t3.say(update)
+        self.assertEqual(draft.text, line)
+        self.assertEqual(writer.calls, 0)
+        self.assertIsNone(t3.speech.recite(draft.line, leaked).line)
+        self.assertEqual(t3.speech.recite(draft.line, line).text, line)
+
     def test_a_refused_act_is_asked_again_differently_each_time(self):
         """Measured in the smoke run: a retry sent the request its refusal came from, so the model's cache gave the
         same line back, the decider's cache the same refusal, and the act never left the journal."""

@@ -1,8 +1,8 @@
 """Drafting and checking speech about T3 acts.
 
-Code says what is true as typed acts (voice/t3/acts.py). `Speech.render` asks the text model for one or two natural
-spoken sentences that say those acts. `Speech.accept` checks both the draft and the call's reply with `acts.check`
-and then the decider (voice/t3/verify.py). A passing line becomes a RenderedLine.
+Code says what is true as typed acts (voice/t3/acts.py). `Speech.render` words those acts, usually with a text model.
+`Speech.accept` checks the draft with `acts.check` and then the decider (voice/t3/verify.py). A passing line becomes
+a RenderedLine, and the call's reply must recite it.
 
 A thread's summary is written here too, only when the voice is about to speak about that thread: an answer to an ask,
 a done, or a need. It reads the thread through the seam (status and need come from code, plus the full last reply),
@@ -534,6 +534,13 @@ def _clean(text: str) -> str:
     return text
 
 
+def _fixed_line(acts: tuple[Act, ...]) -> str | None:
+    if len(acts) == 1 and acts[0].kind is Kind.NOTHING_PENDING and "thread" not in acts[0].slots:
+        return ("There is no pending permission request." if acts[0].slots.get("approval")
+                else "There is no pending request to answer.")
+    return None
+
+
 @dataclass(frozen=True)
 class Launch:
     """A thread this voice started on a person's request, in any call: what they said and the project it started in.
@@ -716,7 +723,7 @@ class Gist:
 
 @dataclass
 class Speech:
-    """`lane` is None when no model is configured: every render then fails and the act waits.
+    """`lane` is None when no text model is configured.
     `read(thread_id)` reads a thread through the seam, or returns None when it cannot. `decider` checks each line
     against its acts (voice/t3/verify.py); with none, no line passes. `reuse` asks whether a cloud summary written for
     other words answers a later question, on a connection bounded like the line checks; it defaults to `decider`.
@@ -939,31 +946,39 @@ class Speech:
     def render(self, acts: Iterable[Act], turns: Iterable[dict] = (), problems: Iterable[str] = (),
                refused: Iterable[str] = (), attempt: int = 0, *, known_names=frozenset(),
                reread: Iterable[str] = ()) -> Rendered:
-        """One wording of `acts`, from the writer and then the text model behind it. `reread` holds the refused
-        wordings the decider has already read again for this line, in `normalise` form: a wording gets one new
-        reading in all, whichever route says it and however many drafts the turn makes."""
+        """One wording of `acts`, fixed where possible, otherwise from the writer and then the text model.
+        `reread` holds the refused wordings the decider has already read again for this line, in `normalise` form:
+        a wording gets one new reading in all, whichever route says it and however many drafts the turn makes."""
         acts = tuple(acts)
+        problems, refused = list(problems), list(refused)
+        refused_words = {normalise(r) for r in refused}
+        read = set(reread)
+
+        def checked(raw, worded_by):
+            text = _clean(raw)
+            # The decider keeps its first answer: read a refused wording again instead of serving the refusal.
+            words = normalise(text)
+            again = words in refused_words and words not in read
+            if again:
+                read.add(words)
+            return self.accept(acts, text, worded_by, raw, known_names=known_names, again=again)
+
+        if line := _fixed_line(acts):
+            return replace(checked(line, "fixed"), read=tuple(read))
+
         routes = [(lane, build, by) for lane, build, by in
                   ((self.writer, reader_messages, "lfm3"), (self.lane, self._lane_messages(), "text_model"))
                   if lane is not None]
         if not routes:
             return Rendered(None, error="no text model")
-        problems, refused = list(problems), list(refused)
-        first, tried, read = None, [], set(reread)
+        first, tried = None, []
         for lane, build, worded_by in routes:
             try:
                 record = lane.call(build(acts, turns, problems, refused, attempt), RENDER_TIMEOUT_S)
             except Exception as exc:
                 rendered = Rendered(None, error=repr(exc))
             else:
-                text = _clean(record.get("text", ""))
-                # The writer decodes greedily and mostly says the refused wording again, and the decider keeps its
-                # first answer for a request, so the same words must be read again, not served the refusal.
-                words = normalise(text)
-                again = words in {normalise(r) for r in refused} and words not in read
-                if again:
-                    read.add(words)
-                rendered = self.accept(acts, text, worded_by, record.get("text"), known_names=known_names, again=again)
+                rendered = checked(record.get("text", ""), worded_by)
             if rendered.line is not None:
                 return replace(rendered, read=tuple(read))
             first = first or rendered
@@ -973,6 +988,7 @@ class Speech:
                 tried.append(rendered.raw)
                 if rendered.raw not in refused:
                     refused.append(rendered.raw)
+                    refused_words.add(normalise(rendered.raw))
         return replace(first, tried=tuple(tried), read=tuple(read))
 
     def _lane_messages(self):
@@ -985,8 +1001,12 @@ class Speech:
         that both pass, since overturning a refusal takes more evidence than making it."""
         acts = tuple(acts)
         raw = text if raw is None else raw
-        found = check(text, acts) + field_names(text, acts, VOCABULARY) + check_names(text, acts,
-                                                                                 EXAMPLE_NAMES | known_names)
+        found = check(text, acts) + field_names(text, acts, VOCABULARY)
+        if fixed := _fixed_line(acts):
+            if text != fixed:
+                found.append("not the fixed no-pending wording")
+        else:
+            found += check_names(text, acts, EXAMPLE_NAMES | known_names)
         if found:
             return Rendered(None, found, raw)
         if self.decider is None:
