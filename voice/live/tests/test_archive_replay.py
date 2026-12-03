@@ -13,7 +13,7 @@ from voice.prototype.tests.test_run_shared_session import CLOCK, FakeSession, So
 from voice.t3 import fakes as F
 from voice.t3 import types as T
 from voice.t3.verify import ELSEWHERE, UNCLEAR
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 
 
 class ApprovalReplay(note.NoteTurn):

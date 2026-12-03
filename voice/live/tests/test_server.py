@@ -15,7 +15,7 @@ import websockets
 from websockets.asyncio.server import serve
 
 from voice.live import server
-from voice.live.t3_tasks import T3Tasks
+from voice.live.t3_tasks import T3Registry, T3Tasks
 from voice.live.tests.test_endpoint import noise, tone
 from voice.live.tests.test_t3_tasks import FakeText, worded
 from voice.prototype import run as prototype_run
@@ -1319,6 +1319,23 @@ class DefaultsTest(unittest.TestCase):
         with argv, mock.patch.object(server, "main_async", new=mock.Mock()) as main_async, mock.patch.object(server.asyncio, "run"):
             server.main()
         self.assertEqual(main_async.call_args.args[0].snapshot, "note")
+
+    def test_the_public_server_defaults_to_no_dev_lookups(self):
+        with mock.patch("sys.argv", ["server", "--t3", "on"]), \
+                mock.patch.object(server, "main_async", new=mock.Mock()) as start, \
+                mock.patch.object(server.asyncio, "run"):
+            server.main()
+        self.assertEqual(start.call_args.args[0].tools, "off")
+
+    def test_off_starts_no_mcp_process_and_keeps_t3_tools(self):
+        with (mock.patch("subprocess.Popen", side_effect=AssertionError("unexpected MCP process")) as spawn,
+              server.tool_profile("off") as base):
+            self.assertEqual(set(base.choices()), {"none"})
+            tools = T3Registry(base)
+            self.assertIn("t3_ask", tools.choices())
+            self.assertIsNone(tools.dispatch("What's the weather in Denver tomorrow?").call)
+            self.assertIsNone(tools.dispatch("What time is it in Denver?").call)
+        spawn.assert_not_called()
 
     def test_the_note_persona_is_the_default_without_a_prompt_file(self):
         self.assertEqual(server.load_persona(None, server.NOTE_PERSONA), (server.NOTE_PERSONA, "built-in default"))

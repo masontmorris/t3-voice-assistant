@@ -5,7 +5,24 @@ from datetime import date
 from voice.tools import open_meteo, registry
 from voice.tools.mcp import McpError
 from voice.tools.registry import Outcome, ToolCall
-from voice.tools.tests.replay import RECORDED, replay_registry
+from voice.tools.replay import ReplayFetch, ReplayMcp, recorded, replay_registry
+
+RECORDED = recorded()
+
+
+class ReplayTest(unittest.TestCase):
+    def test_a_lowercase_city_replays_the_recorded_forecast(self):
+        tools, fetch, _ = replay_registry()
+        result = tools.run(ToolCall("weather", {"place": "denver", "when": "tomorrow"}))
+        self.assertEqual(result.outcome, Outcome.OK, result.detail)
+        self.assertEqual(result.detail["place"]["name"], "Denver")
+        self.assertEqual(fetch.urls[0], open_meteo.geocode_url("denver"))
+
+    def test_unrecorded_requests_fail_in_both_transports(self):
+        with self.assertRaisesRegex(AssertionError, "unrecorded request"):
+            ReplayFetch()(open_meteo.geocode_url("Unrecorded Place"), 1)
+        with self.assertRaisesRegex(AssertionError, "unrecorded MCP request"):
+            ReplayMcp().call_tool("get_current_time", {"timezone": "UTC"}, 1)
 
 
 def recorded_days(place_name):
