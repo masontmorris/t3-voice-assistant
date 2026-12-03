@@ -1320,6 +1320,13 @@ class DefaultsTest(unittest.TestCase):
             server.main()
         self.assertEqual(main_async.call_args.args[0].snapshot, "note")
 
+    def test_the_public_server_defaults_to_no_dev_lookups(self):
+        with mock.patch("sys.argv", ["server", "--t3", "on"]), \
+                mock.patch.object(server, "main_async", new=mock.Mock()) as start, \
+                mock.patch.object(server.asyncio, "run"):
+            server.main()
+        self.assertEqual(start.call_args.args[0].tools, "off")
+
     def test_the_note_persona_is_the_default_without_a_prompt_file(self):
         self.assertEqual(server.load_persona(None, server.NOTE_PERSONA), (server.NOTE_PERSONA, "built-in default"))
 

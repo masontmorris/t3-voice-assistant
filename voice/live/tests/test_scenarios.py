@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ from voice.live import rehearse as R
 from voice.live import scenarios as S
 from voice.live.scenario_score import Call, Judge, Result, Turn, Verdict, turn_of
 from voice.t3.acts import Kind
+from voice.tools.tests.replay import replay_registry
 
 
 def turn(index, kinds=(), delivery="sent", free=(), idle=False, tools=(), cancelled=None, barge=None, replies=None):
@@ -304,6 +306,29 @@ class Lines(unittest.TestCase):
 
 
 class FollowUp(unittest.TestCase):
+    def test_every_scenario_city_keeps_its_place_and_advances_one_day_offline(self):
+        pool = S.Pool()
+        with patch.object(socket.socket, "connect", side_effect=AssertionError("offline lookup")) as connect:
+            for city in S.CITIES:
+                with self.subTest(city=city):
+                    plan = S.follow_up(pool)
+                    tools, _, _ = replay_registry(None)
+                    earlier, turns = None, []
+                    for index, line in enumerate(plan.lines.values()):
+                        earlier = tools.dispatch(line, earlier).call
+                        self.assertIsNotNone(earlier, line)
+                        result = tools.run(earlier)
+                        self.assertEqual(result.outcome, "ok", result.detail)
+                        turns.append(turn_of(index, {"executions": {"x": {"tool": dataclasses.asdict(result)}}},
+                                             lambda _: []))
+                    first, second = (t.lookups[0] for t in turns)
+                    self.assertEqual((first["arguments"]["place"], second["arguments"]["place"]), (city, city))
+                    self.assertEqual((first["arguments"]["when"], second["arguments"]["when"]),
+                                     ("tomorrow", "day after tomorrow"))
+                    self.assertEqual(S.forecast_days(first, second), 1)
+                    self.assertEqual(failed(plan.check(call(turns))), [])
+        connect.assert_not_called()
+
     def lookup(self, place, day):
         return {"tool": "weather", "outcome": "ok", "arguments": {"place": place, "when": "x"},
                 "detail": {"days": [{"date": day}]}}
