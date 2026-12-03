@@ -886,9 +886,23 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
     def record(self, n):
         return json.loads((Path(self.tmp.name) / f"turn_{n:03d}.json").read_text())
 
+    async def test_news_waits_for_the_first_audio_frame_even_in_ptt_mode(self):
+        self.news(DONE)
+        with mock.patch.object(server, "IDLE_GRACE_S", 0):
+            async with await websockets.connect(self.url, additional_headers={server.HEADER: SECRET}) as ws:
+                await ws.send(json.dumps({"type": "hello", "mode": "ptt"}))
+                self.assertEqual(json.loads(await ws.recv())["type"], "ready")
+                await ws.send(json.dumps({"type": "ping", "t": 1}))
+                self.assertEqual(await self.until(ws, "pong", []), {"type": "pong", "t": 1})
+                self.assertEqual(self.live.turns, 0)
+                await ws.send(noise(20))
+                done = await self.until(ws, "turn_done", [])
+                self.assertEqual((done["turn"], done["idle"], done["rows"]), (1, True, ["done-event"]))
+
     async def test_news_while_the_call_is_silent_is_spoken_as_its_own_turn(self):
         t3 = self.news(DONE, audio=bytes(OUT_RATE * 2 * 2))
         ws = await self.connect()
+        await ws.send(noise(20))
         log = []
         self.live.news.set()
         start = await self.until(ws, "reply_start", log)
@@ -917,6 +931,7 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
     async def test_silent_call_reply_is_retried_without_sending_audio(self):
         t3 = self.news(DONE, responses=[(DONE_LINE, b""), (DONE_LINE, bytes(960))])
         ws = await self.connect()
+        await ws.send(noise(20))
         log = []
         done = await self.until(ws, "turn_done", log)
         self.assertEqual((done["given_back"], t3.outbox, t3.given), (False, [], []), "the second try played, so nothing is handed back")
@@ -931,6 +946,7 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
     async def test_two_idle_failures_hold_news_for_the_next_person_turn(self):
         t3 = self.news(DONE, responses=[("Something else finished.", bytes(960))] * 4)
         ws = await self.connect()
+        await ws.send(noise(20))
         for _ in range(2):
             done = await self.until(ws, "turn_done", [])
             self.assertTrue(done["given_back"])
@@ -974,6 +990,7 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
             return t3.say(update, turns)
 
         async with await self.connect() as ws:
+            await ws.send(noise(20))
             with mock.patch.object(t3, "say_entry", draft):
                 try:
                     await asyncio.wait_for(began.wait(), 5)
@@ -1002,6 +1019,7 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
 
         self.live.t3 = restarted = News(first.follow.journal.path, seam=Reads())
         async with await self.connect() as ws:
+            await ws.send(noise(20))
             done = await self.until(ws, "turn_done", [])
             self.assertEqual(done["replies"], [WAITS_LINE], "the wait, read from T3 now; the done is held, not said")
             self.assertEqual(self.frames, [960])
@@ -1028,6 +1046,7 @@ class IdleNewsTest(unittest.IsolatedAsyncioTestCase):
         gate = (asyncio.Event(), asyncio.Event())
         t3 = self.news(DONE, gate=gate)
         ws = await self.connect()
+        await ws.send(noise(20))
         self.live.news.set()
         await asyncio.wait_for(gate[0].wait(), 5)
         log = []

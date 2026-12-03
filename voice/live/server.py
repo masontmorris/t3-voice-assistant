@@ -578,6 +578,7 @@ class Conversation:
         self.playback, self.overlap = Playback(), None
         self.checks, self.read_backs = set(), set()
         self.heard_at, self.news = time.perf_counter(), None
+        self.audio_started = asyncio.Event()
         self.call_recording = None
         # A call opened on a T3 thread: the thread, when it started, and its transcript for the thread at the end.
         self.thread, self.call_started, self.transcript = None, None, CallTranscript()
@@ -683,6 +684,7 @@ class Conversation:
             print(f"call recording was not finalized: {exc!r}", flush=True)
 
     def on_audio(self, pcm):
+        self.audio_started.set()
         if self.call_recording is not None:
             self.call_recording.mic(pcm)
         if self.mode == "ptt":
@@ -718,6 +720,8 @@ class Conversation:
     async def speak_news(self):
         """Speaks T3 news while the call is quiet, as its own short turn. A burst within COALESCE_S is one turn, with
         one line per update. News waits while anyone talks, and lines a turn took but never spoke go back."""
+        # The browser sends audio only once its microphone and playback are ready.
+        await self.audio_started.wait()
         t3 = self.live.t3
         while True:
             if not t3.has_news(idle=True):

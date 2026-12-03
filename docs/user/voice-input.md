@@ -135,8 +135,10 @@ machine. A voice server started with
 T3 Code runs on.
 
 While a call is open, a strip above the composer shows the latest words from both
-sides and whether the voice is listening, thinking, or speaking. The call stays open when you switch threads, and the strip shows on every thread until
-you select **End call**. One call is open at a time. The command palette has **Start
+sides and whether the voice is listening, thinking, or speaking. The call stays open
+when you switch threads or go to Settings or another app page. Outside a thread, the
+call status lets you **Open call thread** or **End call** without going back first.
+One call is open at a time. The command palette has **Start
 voice call**, and **Composer: Start or End Voice Call** can be bound in
 [Keybindings settings](./keybindings.md); it has no default shortcut.
 
