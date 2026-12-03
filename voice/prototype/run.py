@@ -199,6 +199,9 @@ DROPPED_NOTE = (NOTE_OPEN + "they did not answer your last question and have mov
 # required" to a thanks. Measured on the voice model by voice/t3/eval/said_eval.py.
 FREE_NOTE = (NOTE_OPEN + "what they just said is theirs, not words for you to pass on. Answer them as yourself, in your "
              "own words, and do not repeat any earlier line of yours.]")
+FREE_RETRY_NOTE = (NOTE_OPEN + "they are talking to you, not asking you to act on or check a thread. Your last reply "
+                   "was not said to them because it could not be verified. Answer only what they just said, in your own "
+                   "words. Do not describe thread work or repeat anything you said before.]")
 SAID_NOTE = (NOTE_OPEN + "they are not asking you to say anything again. They doubt or ask about what you last told "
              "them about {thread}; you took it from {source}. Answer as yourself: say where you took it from and offer "
              "to check the thread again, without repeating any of it.]")
@@ -1316,6 +1319,13 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
             elif noted:
                 reply, reply_pcm = await answer(voice, out_rate, audio_end, sources, log, speak=speak,
                                                 previous=prior_replies, watch=watch, hold=action_hold)
+                if (reply.get("delivery") == "refused" and intent is not None and intent.intent == Intent.CHITCHAT
+                        and not ordinary["tasks"] and not is_muted() and reply.get("status_reason") != "turn_detected"):
+                    replies.append({"kind": "snapshot", **reply})
+                    log("reply", reply="snapshot", text=reply["text"], delivery="refused")
+                    _, reply, reply_pcm = await speak_note(
+                        voice, out_rate, audio_end, FREE_RETRY_NOTE, sources, log, speak=speak,
+                        previous=prior_replies, watch=watch, hold=action_hold, tool_choice="none")
             elif service.correction is ASK_WHAT_CHANGED:
                 reply, reply_pcm = fixed_reply(ASK_INSTEAD_LINE, ask_pcm, out_rate, clock() - audio_end), ask_pcm
                 if reply_pcm and speak is not None:

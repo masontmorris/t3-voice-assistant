@@ -290,6 +290,28 @@ class ActionClaimTurn(NoteTurn):
         await self.turn(["It's approved.", "Sorry, I can't verify that."], reply_check=check)
         self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
 
+    async def test_a_refused_reply_to_chitchat_is_worded_again_and_checked(self):
+        FakeSession.transcript = "Okay, thanks."
+        record = await self.turn(["The thread is finished.", "You're welcome."], reply_check=self.no_judge())
+        self.assertEqual(self.spoken, ["You're welcome."])
+        self.assertEqual(texts(self.voice), [prototype.FREE_RETRY_NOTE])
+        self.assertEqual([e["action"] for e in record["timeline"] if e["kind"] == "claim_check"],
+                         ["refused before playback", "released before playback", "no thread in view"])
+
+    async def test_a_chitchat_retry_that_fails_the_check_uses_the_safe_reply(self):
+        FakeSession.transcript = "Okay, thanks."
+        record = await self.turn(["The thread is finished.", "The thread was approved.", "Sorry, I can't verify that."],
+                                 reply_check=self.no_judge())
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+        self.assertEqual([r["delivery"] for r in record["replies"]], ["refused", "refused", "sent"])
+        self.assertEqual(texts(self.voice).count(prototype.FREE_RETRY_NOTE), 1)
+
+    async def test_a_reply_to_empty_audio_does_not_retry_as_chitchat(self):
+        FakeSession.transcript = ""
+        record = await self.turn(["The thread is finished.", "Sorry, I can't verify that."], reply_check=self.no_judge())
+        self.assertFalse(record["final_transcript"])
+        self.assertNotIn(prototype.FREE_RETRY_NOTE, texts(self.voice))
+
     async def test_the_safe_reply_retries_when_the_voice_paraphrases_it(self):
         await self.turn(["It's approved.", "Sorry, I can't verify that approval.", "Sorry, I can't verify that."],
                         reply_check=self.no_judge())
