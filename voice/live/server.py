@@ -515,6 +515,11 @@ class Conversation:
             self.outbox.put_nowait((turn, AudioFrame(pcm[offset:offset + step], reply, caption)))
             caption = None
 
+    def audio_delivery(self, turn) -> asyncio.Future:
+        done = asyncio.get_running_loop().create_future()
+        self.outbox.put_nowait((turn, AudioDelivery(done)))
+        return done
+
     async def _send_loop(self):
         try:
             while True:
@@ -1071,8 +1076,7 @@ class Conversation:
             return b"", None
         self.speak(turn, checked.text, pcm, True, relay=True, acts=tuple(a.kind.value for a in checked.acts))
         reply = turn.replies[-1]
-        done = asyncio.get_running_loop().create_future()
-        self.outbox.put_nowait((turn, AudioDelivery(done)))
+        done = self.audio_delivery(turn)
         try:
             await asyncio.shield(done)
         except asyncio.CancelledError:
@@ -1149,6 +1153,8 @@ class Conversation:
                                     on_heard=lambda text: self.heard(turn, text))
             # Sound still being judged may continue this turn: until it is known, the turn has not finished.
             await floor_free(self.voice)
+            if turn.reply_started and turn.first_audio is None and self.sender is not None and not self.sender.done():
+                await asyncio.shield(self.audio_delivery(turn))
         except asyncio.CancelledError:
             record = {"clip": turn.name, "cancelled": turn.cancelled, **partial}
         except Exception as exc:

@@ -1402,7 +1402,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 and not is_muted() and not interrupted and only_thanks(adapter.text())
                 and not any(r["speech_s"] for r in replies)
                 and any(r["kind"] == "snapshot" and r.get("delivery") == "refused" for r in replies)):
-            ack = await say_fixed_line(voice, out_rate, clock(), THANKS_REPLY, speak, is_muted)
+            ack = await say_fixed_line(voice, out_rate, audio_end, THANKS_REPLY, speak, is_muted)
             replies.append({"kind": "acknowledgment", **ack})
             log("reply", reply="acknowledgment", text=ack["text"], delivery=ack["delivery"])
         if (unanswered is not None and send_checked is not None and adapter.text() and not is_muted()
