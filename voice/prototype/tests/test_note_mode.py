@@ -231,6 +231,52 @@ class CorrectingService(MockTaskService):
 
 
 class ActionClaimTurn(NoteTurn):
+    async def test_a_cancelled_buffered_reply_drains_before_the_next_turn(self):
+        send = self.voice.send
+        buffered, cancelling, finish = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        cancelled = False
+
+        async def send_with_delayed_response(**event):
+            nonlocal cancelled
+            if event["type"] == "response.create" and not buffered.is_set():
+                self.voice.sent.append(event)
+                await self.voice.push({"type": "response.output_text.delta", "delta": "Old reply."})
+                await self.voice.push({"type": "response.output_audio.delta", "delta": "AQA="})
+            elif event["type"] == "response.cancel":
+                cancelled = True
+                self.voice.sent.append(event)
+                cancelling.set()
+                await finish.wait()
+                await self.voice.push({"type": "response.done", "response": {"status": "cancelled"}})
+            else:
+                if event["type"] == "response.create" and not cancelled:
+                    await self.voice.push({"type": "response.done", "response": {"status": "completed"}})
+                await send(**event)
+
+        wait_for = self.voice.wait_for
+
+        async def wait_until_buffered(*types, after=0, **kwargs):
+            if "response.done" in types and after == len(self.voice.events) and self.voice.audio:
+                buffered.set()
+            return await wait_for(*types, after=after, **kwargs)
+
+        self.voice.send = send_with_delayed_response
+        self.voice.wait_for = wait_until_buffered
+        check = self.no_judge()
+        first = asyncio.create_task(self.turn([], reply_check=check))
+        await asyncio.wait_for(buffered.wait(), 1)
+        self.assertEqual(self.spoken, [], "the first audio chunk is still held")
+        first.cancel()
+        await asyncio.wait({first, asyncio.create_task(cancelling.wait())}, return_when=asyncio.FIRST_COMPLETED)
+        still_draining = not first.done()
+        finish.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        record = await self.turn(["Hello."], reply_check=check)
+        self.assertEqual(record["replies"][0]["text"], "Hello.")
+        self.assertEqual(self.spoken, ["Hello."])
+        self.assertTrue(still_draining)
+
     async def test_without_a_t3_action_judge_a_greeting_is_spoken(self):
         check = self.no_judge()
         await self.turn(["Hi! How can I help?"], reply_check=check)

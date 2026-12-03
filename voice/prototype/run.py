@@ -373,27 +373,40 @@ async def stream_reply(session, rate, since, out=None, stop=None, **response):
     stopping early is the only way to leave less of a reply behind. Returns the response's summary and audio."""
     await floor_free(session)
     mark = len(session.events)
-    await session.send(type="response.create", **({"response": response} if response else {}))
+    request = asyncio.create_task(session.send(type="response.create", **({"response": response} if response else {})))
     seen, audio_at, text, stopping = mark, bisect.bisect_left(session.audio, (mark,)), "", False
     done = None
-    while done is None:
-        await session.wait_for(*STREAM_EVENTS, after=seen)
-        while done is None and seen < len(session.events):
-            event = session.events[seen]
-            kind = event.get("type")
-            if kind == "response.output_text.delta":
-                text += event.get("delta", "")
-                if stop is not None and not stopping and stop(text):
-                    stopping = True
+    try:
+        await asyncio.shield(request)
+        while done is None:
+            await session.wait_for(*STREAM_EVENTS, after=seen)
+            while done is None and seen < len(session.events):
+                event = session.events[seen]
+                kind = event.get("type")
+                if kind == "response.output_text.delta":
+                    text += event.get("delta", "")
+                    if stop is not None and not stopping and stop(text):
+                        await session.send(type="response.cancel")
+                        stopping = True
+                elif kind == "response.output_audio.delta":
+                    while session.audio[audio_at][0] < seen:
+                        audio_at += 1
+                    if out is not None:
+                        out(text, session.audio[audio_at][1])
+                elif kind in ("response.done", "error"):
+                    done = event
+                seen += 1
+    except asyncio.CancelledError:
+        try:
+            await request
+            terminal = ("response.done", "error")
+            if not any(e.get("type") in terminal for e in session.events[seen:]):
+                if not stopping:
                     await session.send(type="response.cancel")
-            elif kind == "response.output_audio.delta":
-                while session.audio[audio_at][0] < seen:
-                    audio_at += 1
-                if out is not None:
-                    out(text, session.audio[audio_at][1])
-            elif kind in ("response.done", "error"):
-                done = event
-            seen += 1
+                await session.wait_for(*terminal, after=seen)
+        except (asyncio.CancelledError, OSError, WebSocketException):
+            await session.close()
+        raise
     return reply_summary(session, mark, since, rate)
 
 
