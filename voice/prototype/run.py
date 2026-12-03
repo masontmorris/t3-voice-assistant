@@ -80,7 +80,7 @@ from voice.prototype.segmenter import (DECIDER_BUDGET, MAX_429_SHARE, SEGMENTERS
 from voice.prototype.tasks import ASK_INSTEAD_LINE, ASK_WHAT_CHANGED, MockTaskService, amends
 from voice.segmentation.contract import Intent, UtteranceIntent
 from voice.segmentation.gate import PLAN_A
-from voice.segmentation.intent import utterance_intent
+from voice.segmentation.intent import only_thanks, utterance_intent
 from voice.prototype.stagger import StaggeredAsr, StaggeredTranscript
 from voice.prototype.transcript import TranscriptAdapter
 from voice.tools.registry import T3_TOOLS, ToolCall, open_registry
@@ -235,6 +235,7 @@ ASR_FINAL_TIMEOUT_S = 30
 UNHEARD_NOTE = (NOTE_OPEN + "you could not get them an answer just now. Tell them so in a few words, and that they "
                 "can ask again. Say nothing about any thread or task.]")
 UNVERIFIED_LINE = "Sorry, I can't verify that."
+THANKS_REPLY = "You're welcome."
 TRANSITION_NOTE = (NOTE_OPEN + "your last reply about their coding thread was wrong. Take it back now: say you need "
                    "to double check it. Say nothing else about the thread, and ask them nothing.]")
 # A line this short is not logged as a repeat: "I understand." twice is conversation, not a stale reply.
@@ -617,11 +618,11 @@ async def _relay_text(session, rate, since, text, abandoned, attempt):
         raise
 
 
-async def say_unverified(session, rate, since, speak, is_muted):
+async def say_fixed_line(session, rate, since, text, speak, is_muted):
     for attempt in range(MAX_RELAYS):
-        reply, pcm = await _relay_text(session, rate, since, UNVERIFIED_LINE, is_muted, attempt)
+        reply, pcm = await _relay_text(session, rate, since, text, is_muted, attempt)
         if (reply["status"] == "completed" and not reply["function_calls"] and pcm
-                and recites(reply["text"], UNVERIFIED_LINE) and not is_muted()):
+                and recites(reply["text"], text) and not is_muted()):
             reply["first_audio_generated_after_s"] = reply["first_audio_after_s"]
             reply["first_audio_after_s"] = session.clock() - since
             if speak is not None:
@@ -1397,6 +1398,13 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
 
         unanswered = getattr(service, "unanswered", None)
         interrupted = any(r.get("delivery") == "partial" or r.get("status_reason") == "turn_detected" for r in replies)
+        if (eou in TOOL_SESSIONS and answered is not None and not answered["tasks"] and action_hold is not None
+                and not is_muted() and not interrupted and only_thanks(adapter.text())
+                and not any(r["speech_s"] for r in replies)
+                and any(r["kind"] == "snapshot" and r.get("delivery") == "refused" for r in replies)):
+            ack = await say_fixed_line(voice, out_rate, audio_end, THANKS_REPLY, speak, is_muted)
+            replies.append({"kind": "acknowledgment", **ack})
+            log("reply", reply="acknowledgment", text=ack["text"], delivery=ack["delivery"])
         if (unanswered is not None and send_checked is not None and adapter.text() and not is_muted()
                 and not interrupted):
             fallback = unanswered(has_audio=any(r["speech_s"] for r in replies))
@@ -1413,7 +1421,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 log("reply", reply="no_answer", text=held["text"])
         if (action_hold is not None and not is_muted() and not interrupted
                 and not any(r["speech_s"] for r in replies) and any(r.get("delivery") == "refused" for r in replies)):
-            held = await say_unverified(voice, out_rate, clock(), speak, is_muted)
+            held = await say_fixed_line(voice, out_rate, clock(), UNVERIFIED_LINE, speak, is_muted)
             replies.append({"kind": "no_answer", **held})
             log("reply", reply="no_answer", text=held["text"], delivery=held.get("delivery"))
         if action_check is not None:

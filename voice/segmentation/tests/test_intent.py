@@ -3,7 +3,7 @@
 import unittest
 
 from voice.segmentation.contract import Intent, UtteranceIntent
-from voice.segmentation.intent import asks_about_call, utterance_intent
+from voice.segmentation.intent import asks_about_call, only_thanks, utterance_intent
 
 REQUEST, CORRECTION, CHITCHAT = Intent.REQUEST, Intent.CORRECTION, Intent.CHITCHAT
 CASES = [
@@ -53,10 +53,27 @@ CASES = [
 
 
 class UtteranceIntentTest(unittest.TestCase):
+    def test_only_thanks_matches_the_whole_utterance(self):
+        for text in ("Thanks!", "Okay, thanks.", "Well, thank you very much.", "Great, thank you.",
+                     "Perfect, thanks.", "Cool, thanks.", "Awesome, thanks.", "Nice, thanks.", "Got it, thanks.",
+                     "Sounds good, thanks.", "All right, thanks.", "Alright, thanks.", "OK, thanks."):
+            with self.subTest(text=text):
+                self.assertTrue(only_thanks(text))
+        for text in ("", "No thanks.", "Thanks, show me the status.", "What did you say?", "Please do it.",
+                     "Cool, thanks, what's the weather?"):
+            with self.subTest(text=text):
+                self.assertFalse(only_thanks(text))
+
     def test_each_case(self):
         for said, intent, replacement in CASES:
             with self.subTest(said=said):
                 self.assertEqual(utterance_intent(said), UtteranceIntent(intent, replacement))
+
+    def test_only_thanks_accepts_multiple_acknowledgment_leads(self):
+        for text in ("Okay, great, thanks.", "Got it. Sounds good, thank you very much!"):
+            with self.subTest(text=text):
+                self.assertTrue(only_thanks(text))
+        self.assertFalse(only_thanks("Okay, great, thanks, what's the weather?"))
 
 
 class CallHistoryTest(unittest.TestCase):

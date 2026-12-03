@@ -245,12 +245,15 @@ class LiveServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(max(self.frames), OUT_RATE * 2 // 25, "no frame longer than 40 ms")
         self.assertIn("reply_end", log)
         self.assertIsNone(done["metrics"]["cancelled"])
+        self.assertIsNotNone(done["metrics"]["speech_end_to_first_audio_sent_s"])
         self.assertEqual(CALLS[0][9], "gated", "the live turn keeps the default gated pipeline")
         self.assertEqual(CALLS[0][0], "c", "gated injects the snapshot as in c")
         self.assertEqual(CALLS[0][7], "hybrid", "gated needs the hybrid segmenter")
         self.assertIs(CALLS[0][-1]["final_decider"], True,
                       "live mode, so the segmenter asks whether a cut falls inside one request (`conversation_mode`)")
         self.assertTrue((Path(self.tmp.name) / "turn_001.json").is_file())
+        record = json.loads((Path(self.tmp.name) / "turn_001.json").read_text())
+        self.assertIsNotNone(record["live"]["speech_end_to_first_audio_sent_s"])
         await ws.close()
 
     async def test_the_prompt_file_sets_the_turn_persona(self):
