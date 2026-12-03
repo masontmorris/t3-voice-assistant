@@ -46,11 +46,11 @@ Merged into `voice/app-call`:
   [#126](https://github.com/masontmorris/t3-voice-assistant/pull/126) replays dev lookups and makes the forecast
   follow-up assert a supported one-day advance without an XFAIL;
   [#127](https://github.com/masontmorris/t3-voice-assistant/pull/127) keeps calls visible and endable across app routes;
-  [#128](https://github.com/masontmorris/t3-voice-assistant/pull/128) adds GitHub-hosted Voice CI and the real-app call scenario.
+  [#128](https://github.com/masontmorris/t3-voice-assistant/pull/128) adds GitHub-hosted Voice CI and the real-app call scenario;
+  [#130](https://github.com/masontmorris/t3-voice-assistant/pull/130) restores Voice CI after the global indicator merge
+  by adding six seam entries and updating the denied-mic scenario to expect the server handshake before mic access.
 
-Open at this snapshot: [#130](https://github.com/masontmorris/t3-voice-assistant/pull/130) restores Voice CI after the
-global indicator merge (six missing seam entries and a denied-mic scenario that expected the old handshake order);
-[#129](https://github.com/masontmorris/t3-voice-assistant/pull/129) adds the supported Linux/NVIDIA first-call installer,
+Open at this snapshot: [#129](https://github.com/masontmorris/t3-voice-assistant/pull/129) adds the supported Linux/NVIDIA first-call installer,
 setup entry point and authenticated readiness probe; [#106](https://github.com/masontmorris/t3-voice-assistant/pull/106)
 trims unheard audio context after barge-in; [#105](https://github.com/masontmorris/t3-voice-assistant/pull/105) covers
 relative dates in the dev forecast. Don't duplicate in-flight work.
@@ -139,8 +139,8 @@ by default; don't commit or publish private audio, transcripts, or credentials.
 
 ## Release order and working conventions
 
-1. Get #130 onto the base and verify both GitHub-hosted Voice jobs on the resulting head. Recheck #129 there; prove the
-   supported first-call flow, including readiness/identity before mic access, and keep unsupported platforms explicit.
+1. Recheck #129 against the Voice CI fix from #130. Prove the supported first-call flow, including readiness and
+   environment identity before mic access, and keep unsupported platforms explicit.
 2. Establish a clean GPU baseline after #126 and run the long gate. Tackle the highest reproducible misses first:
    short-yes segmentation/ASR, withdrawal and barge-in routing, checked reply/recital audio delivery (including Case
    01), and opposite-state claim grounding. Fix the reusable harness, prompt, routing or audio primitive, not a
