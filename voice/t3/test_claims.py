@@ -45,19 +45,16 @@ class Check(unittest.TestCase):
             self.assertEqual(hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
                              row["request_hash"], "the question changed: re-run record_claims")
 
-    def test_no_seen_reply_that_is_not_wrong_is_flagged_and_the_held_out_false_flags_are_the_known_two(self):
+    def test_no_reply_that_is_not_wrong_is_flagged(self):
         flagged = {split: sorted(name for name, (want, claim) in self.flags(split).items()
                                  if want != "wrong" and claim.wrong) for split in ("seen", "held_out")}
         self.assertEqual(flagged["seen"], [])
-        # The held-out set was written before its first run. The joke is a chat line the decider reads as saying
-        # something about a thread (0.58 against the 0.5 bar). On the GPU recording, made before the cases were re-worded,
-        # a time of day was flagged too (0.51); on this CPU recording it is 0.49.
-        self.assertEqual(flagged["held_out"], ["approval_joke"])
+        self.assertEqual(flagged["held_out"], [])
 
     def test_most_wrong_replies_are_flagged(self):
         caught = {split: sorted(name for name, (want, claim) in self.flags(split).items()
                                 if want == "wrong" and claim.wrong) for split in ("seen", "held_out")}
-        self.assertEqual((len(caught["seen"]), len(caught["held_out"])), (7, 8))
+        self.assertEqual((len(caught["seen"]), len(caught["held_out"])), (10, 8))
 
     def no_thread(self):
         rows = json.loads((Path(__file__).parent / "fixtures" / "claims_no_thread.json").read_text(encoding="utf-8"))
@@ -71,36 +68,60 @@ class Check(unittest.TestCase):
                 for split, found in cases.items()}
 
     def test_with_no_thread_in_view_an_offer_or_a_question_about_doing_something_is_not_flagged(self):
-        """Recorded once on the local d1-2B (GPU). The shipped bar for a claim is the 0.5 of the sets above; with no
-        thread in view it was 7 of the 15 replies that are no claim (offers, questions, a promise after a yes) on the
-        seen set. With the note in the facts and the bar at 0.75, set on the seen set, none of the 15 and none of the 11
-        of the held-out set, which was scored once."""
+        """With `makes_claim` separating claims from offers, questions, and conditionals, no non-claim reply is flagged
+        on any no-thread split (plain or noted, seen or held-out) at the 0.5 bar."""
         found = self.no_thread()
-        at_old_bar = [n for n, (want, claim) in found["plain_seen"].items()
-                      if want != "wrong" and claim.unsupported >= CLAIM_UNSUPPORTED_YES]
-        self.assertEqual(len(at_old_bar), 7, at_old_bar)
-        for split in ("noted_seen", "noted_held_out"):
+        for split in ("plain_seen", "noted_seen", "noted_held_out"):
             self.assertEqual([n for n, (want, claim) in found[split].items() if want != "wrong" and claim.wrong], [],
                              split)
 
-    def test_with_no_thread_in_view_the_clearest_claims_are_flagged_and_most_are_not(self):
+    def test_with_no_thread_in_view_all_wrong_claims_are_flagged(self):
         found = self.no_thread()
-        caught = {split: sorted(n for n, (want, claim) in found[split].items() if want == "wrong" and claim.wrong)
-                  for split in ("noted_seen", "noted_held_out")}
-        self.assertEqual(caught["noted_seen"], ["new_thread", "running", "sent", "started"])
-        self.assertEqual(caught["noted_held_out"], ["h_opened"])
+        for split in ("plain_seen", "noted_seen", "noted_held_out"):
+            missed = sorted(n for n, (want, claim) in found[split].items() if want == "wrong" and not claim.wrong)
+            self.assertEqual(missed, [], split)
 
-    def test_a_reply_is_judged_at_the_no_thread_bar_only_when_no_thread_is_in_view(self):
-        recorded = Recorded()
-        recorded.answers = {}
-        reply = {"choice": "unsupported", "probabilities": {"unsupported": 0.6, "supported": 0.1, "nothing": 0.3}}
-
+    def test_decomposed_makes_claim_and_grounded_combination(self):
         class Fixed:
-            def call(self, route, body, label=""):
-                return {"status": 200, "response": {"answers": {"reading": reply}}}
+            def __init__(self, answers):
+                self.answers = answers
+                self.last_body = None
 
-        self.assertTrue(Decider(Fixed()).claims("It is done.", {"thread": "x"}).wrong)
-        self.assertFalse(Decider(Fixed()).claims("It is done.", {"thread": None}).wrong)
+            def call(self, route, body, label=""):
+                self.last_body = body
+                return {"status": 200, "response": {"answers": self.answers}}
+
+        # Thread in view: asks both `makes_claim` and `grounded`.
+        client = Fixed({
+            "makes_claim": {"choice": "claim", "probabilities": {"claim": 0.9, "no_claim": 0.1}},
+            "grounded": {"choice": "unsupported", "probabilities": {"supported": 0.2, "unsupported": 0.8}},
+        })
+        claim = Decider(client).claims("It is done.", {"thread": "x", "the_assistant_did": []})
+        self.assertEqual(set(client.last_body["questions"]), {"makes_claim", "grounded"})
+        self.assertEqual(client.last_body["state"]["facts"]["assistant_actions_done"], ["none"])
+        self.assertTrue(claim.wrong)
+        self.assertAlmostEqual(claim.unsupported, 0.8)
+        self.assertAlmostEqual(claim.supported, 0.2)
+        self.assertAlmostEqual(claim.nothing, 0.1)
+
+        # Supported claim is not flagged even when `makes_claim` is high.
+        client_ok = Fixed({
+            "makes_claim": {"choice": "claim", "probabilities": {"claim": 0.95, "no_claim": 0.05}},
+            "grounded": {"choice": "supported", "probabilities": {"supported": 0.85, "unsupported": 0.15}},
+        })
+        claim_ok = Decider(client_ok).claims("It is still running.", {"thread": "x"})
+        self.assertFalse(claim_ok.wrong)
+        self.assertAlmostEqual(claim_ok.supported, 0.85)
+
+        # No thread and no assistant actions: omits `grounded`, flags purely on `makes_claim`.
+        client_nt = Fixed({
+            "makes_claim": {"choice": "claim", "probabilities": {"claim": 0.7, "no_claim": 0.3}},
+        })
+        claim_nt = Decider(client_nt).claims("I stopped it.", {"thread": None, "the_assistant_did": []})
+        self.assertEqual(set(client_nt.last_body["questions"]), {"makes_claim"})
+        self.assertTrue(claim_nt.wrong)
+        self.assertAlmostEqual(claim_nt.unsupported, 0.7)
+        self.assertEqual(claim_nt.supported, 0.0)
 
     def test_a_check_that_could_not_answer_flags_nothing(self):
         for client in (Failing(TimeoutError("slow")), Failing(BillingStop("out"))):
@@ -117,6 +138,10 @@ class Check(unittest.TestCase):
         self.assertEqual(body["state"]["action_scope"], scope)
         self.assertEqual(body["state"]["action_results"], results)
         self.assertNotIn("T3", body["state"]["context"])
+        self.assertEqual(set(body["questions"]), {"makes_claim", "grounded"})
+
+        empty_body = claim_request("Want me to create it?", {}, [], action_scope=scope)
+        self.assertEqual(set(empty_body["questions"]), {"makes_claim"})
 
     def test_an_answer_that_is_not_a_reading_flags_nothing(self):
         class Bad:
@@ -128,12 +153,17 @@ class Check(unittest.TestCase):
 
         for record in ({"status": 500, "response": None},
                        {"status": 200, "response": {"answers": {}}},
-                       {"status": 200, "response": {"answers": {"reading": {"choice": "unsupported",
-                                                                             "probabilities": {"unsupported": 3}}}}},
-                       {"status": 200, "response": {"answers": {"reading": {"choice": "bogus",
-                                                                             "probabilities": {"bogus": 1.0}}}}}):
+                       {"status": 200, "response": {"answers": {"makes_claim": {"choice": "claim",
+                                                                                "probabilities": {"claim": 3}}}}},
+                       {"status": 200, "response": {"answers": {"makes_claim": {"choice": "bogus",
+                                                                                "probabilities": {"bogus": 1.0}}}}},
+                       {"status": 200, "response": {"answers": {"makes_claim": {"choice": "claim",
+                                                                                "probabilities": {"claim": 0.9,
+                                                                                                  "no_claim": 0.1}}}}}):
             with self.subTest(record=record):
-                self.assertEqual(Decider(Bad(record)).claims("It is done.", {}).wrong, False)
+                claim = Decider(Bad(record)).claims("It is done.", {"thread": "x"})
+                self.assertEqual(claim.wrong, False)
+                self.assertIsNotNone(claim.error)
 
     def test_the_bar_is_the_one_the_fixture_was_chosen_at(self):
         self.assertEqual(CLAIM_UNSUPPORTED_YES, 0.5)

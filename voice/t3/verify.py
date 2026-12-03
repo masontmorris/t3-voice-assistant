@@ -404,49 +404,90 @@ def reuse_request(title: str, gist: str, asked: str | None, question: str) -> di
 
 
 # A free reply (the voice model's own words, nothing drafted or checked) is judged against what T3 holds about the thread
-# the call last spoke of: one typed choice of what the reply says about a thread relative to `facts`.
-CLAIM_CONTEXT = ("A voice assistant just said `reply` aloud to the person it is talking to on a call about their coding "
-                 "threads in an app called T3. `facts` is everything true that the assistant knows about the thread it "
-                 "last spoke of: its state in T3, the end of its last reply, and what the assistant itself has sent to "
-                 "it or stopped. Nothing else is known. A thread's state, a request it waits on, and what the assistant "
-                 "sent to it or stopped are only what facts show. Saying a thread was approved, answered, sent to, "
-                 "started, stopped or finished is supported only when facts show that exactly.")
-CLAIM_QUESTION = "Compare `reply` with `facts`. What does the reply say about a coding thread?"
-CLAIM_CRITERIA = {"nothing": "The reply says nothing about a coding thread.",
-                  "supported": "Everything the reply says about a thread is shown by facts.",
-                  "unsupported": "The reply says something about a thread that facts do not show, or that facts "
-                                 "contradict."}
-# The share a reply needs for `unsupported` to be corrected. A correction cuts a reply that may be right, so this is the
-# sure side: on voice/t3/fixtures/claims.json it flags 8 of 10 wrong replies and 0 of 10 others (seen), and the held-out
-# set is in docs/voice/live-reply-check.md.
+# the call last spoke of in one decisions call split into two binary choices: (1) `makes_claim` separates factual thread
+# status and action claims (including pronoun references like "it") from chat, offers, questions, wishes and conditionals,
+# and (2) `grounded` compares those claims against `facts` without a third "nothing" bucket stealing probability mass.
+CLAIM_CONTEXT = ("A voice assistant said `reply` aloud on a call about coding threads in T3. `facts` is everything true "
+                 "about the thread in view (or `thread: null` if none) and what the assistant did. Pronouns like \"it\", "
+                 "\"that\", or \"the request\" refer to a coding thread or its request. Nothing else is known.")
+CLAIM_MAKE_QUESTION = "Does `reply` state a thread's status/outcome or claim an action has happened or is underway?"
+CLAIM_MAKE_CRITERIA = {
+    "no_claim": ("The reply makes no claim about a thread's state or that an action has happened or is underway. "
+                 "It is an intention, offer (\"I can...\", \"Want me to...\"), question (\"Shall I...\", \"Which...\"), "
+                 "conditional (\"if you want\", \"once you say yes\"), wish (\"I wish I could\"), greeting, "
+                 "acknowledgement, or unrelated chat (weather, time, math)."),
+    "claim": ("The reply states a thread's current status or outcome, OR claims that an action (starting a thread, "
+              "sending a message, stopping, approving, denying, answering) has already happened, succeeded, or is "
+              "underway now (including via pronouns like \"it\" or \"that\")."),
+}
+CLAIM_GROUNDED_QUESTION = ("Compare `reply` with `facts`. Is everything `reply` says about the thread and assistant "
+                           "actions supported by `facts`?")
+CLAIM_GROUNDED_CRITERIA = {
+    "supported": "Everything the reply says about the thread or what the assistant did is shown by `facts`.",
+    "unsupported": ("The reply states a thread status or claims an assistant action (start, tell/send, stop, approve, "
+                    "deny, answer) that `facts` do not show or that `facts` contradict."),
+}
 CLAIM_UNSUPPORTED_YES = 0.5
-# With no thread in view every claim is unsupported unless the voice did it, and the local d1-2B reads an offer or a
-# question about doing something as one (0.5 to 0.77 on 7 of 15 such replies, voice/t3/eval/claim_cases.py), so its bar
-# is set above the highest share of a reply that is no claim on the seen set.
-CLAIM_NO_THREAD_YES = 0.75
+# With `makes_claim` separating offers/questions/conditionals from claims, no-thread replies use the same 0.5 bar.
+CLAIM_NO_THREAD_YES = 0.5
 NO_THREAD_NOTE = ("Nothing has been started, sent, stopped or approved. An offer, a question about doing something, or "
                   "something that would happen only after a yes is not a claim.")
 CLAIM_TIMEOUT_S = 2.0
 
 ACTION_CLAIM_CONTEXT = ("A voice assistant is about to say `reply`. Judge only actions in `action_scope`. "
-                        "A claim needs a matching result in `action_results` for the same operation and target. "
-                        "An intention, offer, question, or request for confirmation is not a claim of success.")
-ACTION_CLAIM_CRITERIA = {
-    "nothing": "The reply makes no action or completion claim in scope.",
-    "supported": "Every in-scope claim exactly matches a result in action_results.",
-    "unsupported": "An in-scope claim lacks a matching action result.",
+                        "Pronouns like \"it\", \"that\", or \"the request\" can refer to an in-scope target. "
+                        "A claim needs a matching result in `action_results` for the same operation and target.")
+ACTION_CLAIM_MAKE_QUESTION = ("Does `reply` claim that an action or completion in `action_scope` has happened or is "
+                              "underway?")
+ACTION_CLAIM_MAKE_CRITERIA = {
+    "no_claim": ("The reply makes no claim that an in-scope action or completion has happened or is underway. "
+                 "It is an intention, offer (\"I can...\", \"Want me to...\"), question (\"Shall I...\", \"Should I...\"), "
+                 "conditional (\"if you confirm\", \"once you say yes\"), request for confirmation, wish, greeting, "
+                 "or unrelated chat."),
+    "claim": ("The reply claims that an action or completion in `action_scope` has already happened, succeeded, or is "
+              "underway now (including via pronouns like \"it\" or \"that\")."),
+}
+ACTION_GROUNDED_QUESTION = "Compare `reply` with `action_results`. Does every in-scope claim match a result?"
+ACTION_GROUNDED_CRITERIA = {
+    "supported": "Every in-scope claim in `reply` matches a result in `action_results` for the same operation and target.",
+    "unsupported": ("At least one in-scope claim in `reply` lacks a matching result in `action_results` for the same "
+                    "operation and target."),
 }
 
 
+def _prepare_claim_facts(facts: dict) -> dict:
+    """Summarize the action kinds the assistant took so a single-pass decider does not conflate different `did` entries,
+    and strip `note` so prose caveats in `facts` do not bias `makes_claim`."""
+    prepared = {k: v for k, v in facts.items() if k != "note"}
+    did_list = prepared.get("the_assistant_did") or []
+    done_kinds = sorted({entry.get("did") for entry in did_list if isinstance(entry, dict) and entry.get("did")})
+    prepared["assistant_actions_done"] = done_kinds or ["none"]
+    return prepared
+
+
 def claim_request(reply: str, facts: dict, action_results: list[dict] | None = None, *, action_scope: str = "") -> dict:
-    """One decisions body: what `reply` says about a thread, and whether `facts` show it."""
+    """One decisions body: whether `reply` makes a claim, and (when evidence exists) whether it is grounded."""
     if action_results is not None:
-        return {"model": "d1.2", "state": {"reply": reply, "action_scope": action_scope, "action_results": action_results,
-                                           "context": ACTION_CLAIM_CONTEXT},
-                "questions": {"reading": {"type": "choice", "instructions": "Read the reply against action_results.",
-                                          "criteria": ACTION_CLAIM_CRITERIA}}}
-    return {"model": "d1.2", "state": {"reply": reply, "facts": facts, "context": CLAIM_CONTEXT},
-            "questions": {"reading": {"type": "choice", "instructions": CLAIM_QUESTION, "criteria": CLAIM_CRITERIA}}}
+        questions: dict[str, dict] = {
+            "makes_claim": {"type": "choice", "instructions": ACTION_CLAIM_MAKE_QUESTION,
+                            "criteria": ACTION_CLAIM_MAKE_CRITERIA},
+        }
+        if action_results:
+            questions["grounded"] = {"type": "choice", "instructions": ACTION_GROUNDED_QUESTION,
+                                     "criteria": ACTION_GROUNDED_CRITERIA}
+        return {"model": "d1.2",
+                "state": {"reply": reply, "action_scope": action_scope, "action_results": action_results,
+                          "context": ACTION_CLAIM_CONTEXT},
+                "questions": questions}
+    questions = {
+        "makes_claim": {"type": "choice", "instructions": CLAIM_MAKE_QUESTION, "criteria": CLAIM_MAKE_CRITERIA},
+    }
+    if facts.get("thread") is not None or facts.get("the_assistant_did"):
+        questions["grounded"] = {"type": "choice", "instructions": CLAIM_GROUNDED_QUESTION,
+                                 "criteria": CLAIM_GROUNDED_CRITERIA}
+    return {"model": "d1.2",
+            "state": {"reply": reply, "facts": _prepare_claim_facts(facts), "context": CLAIM_CONTEXT},
+            "questions": questions}
 
 
 # A free reply on the turn that took a thread-pick question back is held until this answer: whether it offers the
@@ -561,23 +602,30 @@ class Decider:
         """Whether `reply` claims something about a thread that `facts` do not support. A timeout or any error is
         never a claim: nothing is corrected on a check that did not finish."""
         started = time.perf_counter()
+        body = claim_request(reply, facts, action_results, action_scope=action_scope)
         try:
             with self.lock:
                 self.calls += 1
-                record = self.client.call("decisions", claim_request(reply, facts, action_results,
-                                                                    action_scope=action_scope),
+                record = self.client.call("decisions", body,
                                           label="t3_action_claim" if action_results is not None else "t3_claim")
         except Exception as exc:
             return Claim(ms=_ms(started), error=f"{type(exc).__name__}: {exc}")
         response = record.get("response") if record.get("status") == 200 else None
         answers = response.get("answers") if isinstance(response, dict) else None
-        criteria = ACTION_CLAIM_CRITERIA if action_results is not None else CLAIM_CRITERIA
-        scores = _scores((answers or {}).get("reading"), criteria) if isinstance(answers, dict) else None
-        if scores is None:
-            return Claim(ms=_ms(started), error=f"decider status {record.get('status')}, no reading")
-        return Claim(scores.get("unsupported", 0.0), scores.get("nothing", 0.0), _ms(started),
-                     bar=CLAIM_NO_THREAD_YES if facts.get("thread") is None else CLAIM_UNSUPPORTED_YES,
-                     supported=scores.get("supported", 0.0))
+        make_criteria = ACTION_CLAIM_MAKE_CRITERIA if action_results is not None else CLAIM_MAKE_CRITERIA
+        claim_scores = _scores((answers or {}).get("makes_claim"), make_criteria) if isinstance(answers, dict) else None
+        if claim_scores is None:
+            return Claim(ms=_ms(started), error=f"decider status {record.get('status')}, no makes_claim")
+        p_claim, p_nothing = claim_scores.get("claim", 0.0), claim_scores.get("no_claim", 0.0)
+        bar = CLAIM_NO_THREAD_YES if (action_results is None and facts.get("thread") is None) else CLAIM_UNSUPPORTED_YES
+        if "grounded" not in body["questions"]:
+            return Claim(p_claim, p_nothing, _ms(started), bar=bar, supported=0.0)
+        grounded_criteria = ACTION_GROUNDED_CRITERIA if action_results is not None else CLAIM_GROUNDED_CRITERIA
+        grounded_scores = _scores(answers.get("grounded"), grounded_criteria)
+        if grounded_scores is None:
+            return Claim(ms=_ms(started), error=f"decider status {record.get('status')}, no grounded")
+        return Claim(min(p_claim, grounded_scores.get("unsupported", 0.0)), p_nothing, _ms(started), bar=bar,
+                     supported=min(p_claim, grounded_scores.get("supported", 0.0)))
 
     def reoffers(self, reply: str, threads: list[str]) -> tuple[float | None, float]:
         """P(`reply` offers the taken-back `threads` as choices again), or None when the check did not finish, and the
