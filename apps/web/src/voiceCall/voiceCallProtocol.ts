@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 
 // The voice server's control frames (voice/live/server.py). Fields the call does not use are ignored.
 const Message = <Type extends string, Fields extends Schema.Struct.Fields>(
@@ -6,8 +7,24 @@ const Message = <Type extends string, Fields extends Schema.Struct.Fields>(
   fields: Fields,
 ) => Schema.Struct({ type: Schema.Literal(type), ...fields });
 
+const TurnFailure = Schema.Literals(["turn_failed", "turn_timeout"]);
+export type VoiceTurnFailure = typeof TurnFailure.Type;
+
+const TranscriptSaveStatus = Schema.Literals(["empty", "saving", "saved", "failed"]);
+export type TranscriptSaveStatus = typeof TranscriptSaveStatus.Type;
+
+const TurnError = Schema.Union([
+  TurnFailure,
+  Schema.String.pipe(
+    Schema.decodeTo(TurnFailure, {
+      decode: SchemaGetter.succeed("turn_failed" as const),
+      encode: SchemaGetter.passthrough(),
+    }),
+  ),
+]);
+
 export const VoiceServerMessage = Schema.Union([
-  Message("ready", {}),
+  Message("ready", { transcript_save: Schema.optional(Schema.Boolean) }),
   Message("turn_start", {}),
   Message("turn_end", {}),
   Message("heard", { turn: Schema.Number, text: Schema.String }),
@@ -21,7 +38,8 @@ export const VoiceServerMessage = Schema.Union([
   Message("duck", {}),
   Message("unduck", {}),
   Message("barge_in", {}),
-  Message("turn_done", {}),
+  Message("turn_done", { error: Schema.optional(Schema.NullOr(TurnError)) }),
+  Message("transcript_save", { status: TranscriptSaveStatus }),
 ]);
 export type VoiceServerMessage = typeof VoiceServerMessage.Type;
 

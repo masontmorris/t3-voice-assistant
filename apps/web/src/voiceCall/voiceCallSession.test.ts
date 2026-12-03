@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import type { VoiceCallError } from "./voiceCallProtocol";
+import type { TranscriptSaveStatus, VoiceCallError } from "./voiceCallProtocol";
 import { openVoiceCall } from "./voiceCallSession";
 
 vi.mock("../speech/browserMicrophones", () => ({ chooseRecordingMicrophone: async () => "" }));
@@ -91,6 +91,7 @@ function setup(failAt: FailAt = null) {
   let endedWith!: (error: VoiceCallError | null) => void;
   const ended = new Promise<VoiceCallError | null>((resolve) => (endedWith = resolve));
   const onEnded = vi.fn((error: VoiceCallError | null) => endedWith(error));
+  const onTranscriptSave = vi.fn<(status: TranscriptSaveStatus) => void>();
   const session = openVoiceCall({
     url: "ws://127.0.0.1:8770/",
     secret: "s",
@@ -98,11 +99,48 @@ function setup(failAt: FailAt = null) {
     threadId: "t1",
     onEvent: () => {},
     onEnded,
+    onTranscriptSave,
   });
   const released = () =>
     track.stopped && context.closed && nodes.every((node) => node.disconnected);
-  return { grant: () => grant(media), session, ended, onEnded, socket, sockets, stopped, released };
+  return {
+    grant: () => grant(media),
+    session,
+    ended,
+    onEnded,
+    onTranscriptSave,
+    socket,
+    sockets,
+    stopped,
+    released,
+  };
 }
+
+it.each(["saved", "failed", "empty", "dropped"] as const)(
+  "releases the call before its transcript outcome is %s",
+  async (status) => {
+    const call = setup();
+    call.grant();
+    const socket = await call.socket;
+    socket.readyState = 1;
+    socket.onopen?.();
+    socket.onmessage?.({ data: '{"type":"ready","transcript_save":true}' });
+    call.session.hangUp();
+    expect(socket.sent.at(-1)).toBe('{"type":"finish"}');
+    expect(await call.ended).toBeNull();
+    expect(call.released()).toBe(true);
+    expect(socket.closed).toBe(false);
+    expect(call.onTranscriptSave.mock.calls).toEqual([["saving"]]);
+    if (status === "dropped") socket.onclose?.({ code: 1006 });
+    else socket.onmessage?.({ data: JSON.stringify({ type: "transcript_save", status }) });
+    expect(call.onTranscriptSave.mock.calls).toEqual([
+      ["saving"],
+      [status === "dropped" ? "failed" : status],
+    ]);
+    expect(socket.closed).toBe(true);
+    expect(call.onEnded).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each([
   ["worklet", "microphone-failed"],

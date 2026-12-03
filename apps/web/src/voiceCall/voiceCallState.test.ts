@@ -18,7 +18,7 @@ function play(frames: ReadonlyArray<string | VoiceCallEvent>) {
   for (const frame of frames) {
     const event =
       typeof frame === "string" ? Option.getOrNull(decodeVoiceServerMessage(frame)) : frame;
-    if (event === null) continue;
+    if (event === null || event.type === "transcript_save") continue;
     call = applyVoiceCallEvent(call, event);
     phases.push(call.phase);
   }
@@ -75,6 +75,12 @@ it("surfaces a failed turn without ending the call", () => {
   const { call } = play(frames);
   expect(call).toMatchObject({ phase: "listening", error: null, turnFailure: "turn_failed" });
   expect(play([...frames, '{"type":"turn_start"}']).call.turnFailure).toBeNull();
+  expect(play(['{"type":"turn_done","error":"turn_timeout"}']).call.turnFailure).toBe(
+    "turn_timeout",
+  );
+  expect(play(['{"type":"turn_done","error":"a legacy server exception"}']).call.turnFailure).toBe(
+    "turn_failed",
+  );
 });
 
 it("ignores frames it does not know and freezes once the call has ended", () => {

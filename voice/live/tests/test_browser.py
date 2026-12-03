@@ -383,11 +383,15 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(stalled.set)
         self.live.t3 = tasks_over(self, seam)
         with mock.patch.object(server, "RECORD_TIMEOUT_S", 0.2), mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            await self.call_on_thread("t5", saved=False)
             async with await self.browser() as ws:
-                await ws.send(f"auth {test_server.SECRET}")
-                await ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
-                self.assertEqual((await self.until(ws, "ready", []))["type"], "ready", "the next call starts at once")
+                await self.finish_thread_call(ws)
+                async with await self.browser() as next_ws:
+                    await next_ws.send(f"auth {test_server.SECRET}")
+                    await next_ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+                    self.assertEqual((await self.until(next_ws, "ready", []))["type"], "ready",
+                                     "the next call starts at once")
+                self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                 {"type": "transcript_save", "status": "failed"})
             await asyncio.wait_for(asyncio.gather(*self.live.saves), 5)
         self.assertIn("T3 did not answer in time", out.getvalue())
 
