@@ -38,6 +38,7 @@ export function openVoiceCall(input: {
   let socket: WebSocket | undefined;
   let stream: MediaStream | undefined;
   const nodes: AudioWorkletNode[] = [];
+  const microphone = new AbortController();
   let ended = false;
   let canObserveSave = false;
   let saveDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -58,6 +59,7 @@ export function openVoiceCall(input: {
   const end = (error: VoiceCallError | null, keepSocket = false) => {
     if (ended) return;
     ended = true;
+    microphone.abort();
     if (!keepSocket) closeSocket();
     sayings.clear();
     for (const node of nodes) {
@@ -104,17 +106,45 @@ export function openVoiceCall(input: {
     return { mic, play, rate: audio.sampleRate };
   };
 
-  const call = ({ mic, play, rate }: ReturnType<typeof wire>) => {
+  const startAudio = async (audio: AudioContext, resumed: Promise<boolean>) => {
+    let media: MediaStream;
+    try {
+      const device = await chooseRecordingMicrophone();
+      if (ended) return;
+      media = await requestMicrophone(device, microphone.signal);
+    } catch (error) {
+      end(
+        error instanceof DOMException && error.name === "NotAllowedError"
+          ? "microphone-denied"
+          : "microphone-failed",
+      );
+      return;
+    }
+    if (ended) {
+      media.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = media;
+    try {
+      if (!(await resumed)) throw new Error("audio did not start");
+      if (ended) return;
+      await audio.audioWorklet.addModule(captureWorkletUrl);
+      await audio.audioWorklet.addModule(playbackWorkletUrl);
+      if (ended) return;
+      return wire(audio, media);
+    } catch {
+      end("microphone-failed");
+    }
+  };
+
+  const connect = (audio: AudioContext, resumed: Promise<boolean>) => {
     const ws = new WebSocket(input.url);
     socket = ws;
     ws.binaryType = "arraybuffer";
     let opened = false;
+    let ready = false;
+    let graph: ReturnType<typeof wire> | undefined;
     let replyRate = 0;
-    mic.port.onmessage = ({ data }: MessageEvent<unknown>) => {
-      if (!ended && data instanceof Float32Array && ws.readyState === WebSocket.OPEN) {
-        ws.send(floatToPcm16(data));
-      }
-    };
     ws.onopen = () => {
       opened = true;
       ws.send(`auth ${input.secret}`);
@@ -130,7 +160,9 @@ export function openVoiceCall(input: {
     ws.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (ended && (saveDeadline === undefined || typeof data !== "string")) return;
       if (data instanceof ArrayBuffer) {
-        if (replyRate > 0) play({ type: "feed", pcm: pcm16ToDeviceFloat(data, replyRate, rate) });
+        if (graph && replyRate > 0) {
+          graph.play({ type: "feed", pcm: pcm16ToDeviceFloat(data, replyRate, graph.rate) });
+        }
         return;
       }
       const message = Option.getOrNull(decodeVoiceServerMessage(data));
@@ -140,17 +172,34 @@ export function openVoiceCall(input: {
         return;
       }
       if (ended) return;
+      if (message.type === "ready") {
+        if (ready) return;
+        ready = true;
+        canObserveSave = message.transcript_save === true;
+        void startAudio(audio, resumed).then((started) => {
+          if (ended || !started) return;
+          graph = started;
+          const { mic } = started;
+          mic.port.onmessage = ({ data }: MessageEvent<unknown>) => {
+            if (!ended && data instanceof Float32Array && ws.readyState === WebSocket.OPEN) {
+              ws.send(floatToPcm16(data));
+            }
+          };
+          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
+          mic.port.postMessage("start");
+          input.onEvent(message);
+        });
+        return;
+      }
+      if (!graph) return;
+      const { play } = graph;
       if (message.type === "say") {
         sayings.set(nextMark, message);
         play({ type: "mark", id: nextMark });
         nextMark += 1;
         return;
       }
-      if (message.type === "ready") {
-        canObserveSave = message.transcript_save === true;
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
-        mic.port.postMessage("start");
-      } else if (message.type === "reply_start" && message.rate !== replyRate) {
+      if (message.type === "reply_start" && message.rate !== replyRate) {
         play({ type: "flush" });
         sayings.clear();
         replyRate = message.rate;
@@ -170,49 +219,18 @@ export function openVoiceCall(input: {
     };
   };
 
-  const start = async (audio: AudioContext) => {
-    const resumed = audio.resume().then(
-      () => true,
-      () => false,
-    );
-    let media: MediaStream;
-    try {
-      media = await requestMicrophone(await chooseRecordingMicrophone());
-    } catch (error) {
-      end(
-        error instanceof DOMException && error.name === "NotAllowedError"
-          ? "microphone-denied"
-          : "microphone-failed",
-      );
-      return;
-    }
-    stream = media;
-    if (ended) {
-      media.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    let graph: ReturnType<typeof wire>;
-    try {
-      if (!(await resumed)) throw new Error("audio did not start");
-      await audio.audioWorklet.addModule(captureWorkletUrl);
-      await audio.audioWorklet.addModule(playbackWorkletUrl);
-      if (ended) return;
-      graph = wire(audio, media);
-    } catch {
-      end("microphone-failed");
-      return;
-    }
-    try {
-      call(graph);
-    } catch {
-      end("unreachable");
-    }
-  };
-
   try {
     // Made and resumed inside the click, since browsers start audio only from a user gesture.
     context = new AudioContext();
-    void start(context);
+    const resumed = context.resume().then(
+      () => true,
+      () => false,
+    );
+    try {
+      connect(context, resumed);
+    } catch {
+      queueMicrotask(() => end("unreachable"));
+    }
   } catch {
     queueMicrotask(() => end("microphone-failed"));
   }
