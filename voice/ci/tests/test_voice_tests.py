@@ -100,8 +100,17 @@ class GateTest(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertIn("voice tests OK", completed.stdout)
 
+    def test_a_platform_scoped_skip_applies_only_on_that_platform(self) -> None:
+        baseline = self.repo / "voice/ci/known_skips.txt"
+        write(self.repo, "voice/ci/known_skips.txt", "[nt] windows.only  # reason\n[posix] posix.only\nboth\n")
+
+        self.assertEqual(voice_tests.load_baseline(baseline, "nt"), {"windows.only", "both"})
+        self.assertEqual(voice_tests.load_baseline(baseline, "posix"), {"posix.only", "both"})
+
     def test_a_module_level_optional_import_skip_is_counted(self) -> None:
-        write(self.repo, "voice/thing/tests/test_audio.py", "import sounddevice.no_such_submodule\n")
+        # What importing an audio module raises where it is not installed, whatever this machine has installed.
+        write(self.repo, "voice/thing/tests/test_audio.py",
+              'raise ModuleNotFoundError("No module named \'sounddevice\'", name="sounddevice")\n')
 
         completed = run_gate(self.repo)
 
