@@ -29,8 +29,6 @@ from pathlib import Path
 
 import numpy as np
 
-from voice.live.evidence import open_private
-
 MIC_RATE = 16_000
 SCHEMA = "voice.live.recording/1"
 GAP_TOLERANCE_S = 0.05
@@ -107,10 +105,10 @@ class SessionRecorder:
     """Append-only timeline recorder. `mic` and `playback` are safe to call from the event loop and audio callback."""
 
     def __init__(self, root, *, mic_rate=MIC_RATE, mode="vad", input_source="mic", server=None, max_queue=512,
-                 origin=None, notes=None, private=False):
+                 origin=None, notes=None, opener=None):
         self.root = Path(root)
         self.notes = notes
-        self.private = private
+        self.opener = opener
         self.mic_rate = mic_rate
         self.mode, self.input_source, self.server = mode, input_source, server
         self.manifest_path = self.root / "manifest.json"
@@ -156,8 +154,8 @@ class SessionRecorder:
 
     def _track_path(self, name):
         path = self.root / name
-        if self.private:
-            with open_private(path, "xb"):
+        if self.opener is not None:
+            with self.opener(path, "xb"):
                 pass
         return path
 
@@ -277,7 +275,7 @@ class SessionRecorder:
                      "Playback is the PCM16 handed to the output callback, so a barge-in tail is absent. "
                      "WAV input records the simulated input, not a microphone.",
         }
-        opener = open_private if self.private else open
+        opener = self.opener or open
         with opener(self.manifest_path, "w", encoding="utf-8") as file:
             file.write(json.dumps(manifest, indent=1) + "\n")
         return self.manifest_path

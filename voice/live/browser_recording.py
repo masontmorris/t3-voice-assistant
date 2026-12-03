@@ -18,6 +18,7 @@ import base64
 import binascii
 from pathlib import Path
 
+from voice.live.evidence import open_private
 from voice.live.recording import MIC_RATE, SessionRecorder
 
 PLAYED_RATE = MIC_RATE
@@ -48,7 +49,7 @@ class BrowserRecording:
 
     def __init__(self, root, *, mode, first_turn):
         self.recorder = SessionRecorder(root, mode=mode, input_source="browser", server="live", origin=0.0,
-                                        notes=NOTES, private=True)
+                                        notes=NOTES, opener=open_private)
         self.first_turn = first_turn
         self.mic_frames = 0
         self.hangup = False
