@@ -42,7 +42,7 @@ ASKS = re.compile(r"\b(?:what|what's|whats|how|when|where|who|which|why|is|are|w
                   r"|let's|i want|i need|i'd like)\b", re.IGNORECASE)
 CHAT_WORDS = frozenset("thanks thank you ok okay cool great nice awesome perfect got it sounds good alright all right "
                        "hello hi hey bye goodbye yes yeah yep sure wow so much very that's that is lovely".split())
-THANKS = re.compile(r"(?:(?:ok(?:ay)?|alright|all\s+right|great|perfect|cool|awesome|nice|got\s+it|sounds\s+good)[\s,.!]+)?"
+THANKS = re.compile(r"(?:(?:ok(?:ay)?|alright|all\s+right|great|perfect|cool|awesome|nice|got\s+it|sounds\s+good)[\s,.!]+)*"
                     r"(?:thanks|thank\s+you)(?:\s+(?:so|very)\s+much)?", re.IGNORECASE)
 MAX_REPLACEMENT_WORDS = 5
 CONVERSATION = re.compile(

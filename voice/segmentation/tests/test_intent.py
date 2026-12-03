@@ -69,6 +69,12 @@ class UtteranceIntentTest(unittest.TestCase):
             with self.subTest(said=said):
                 self.assertEqual(utterance_intent(said), UtteranceIntent(intent, replacement))
 
+    def test_only_thanks_accepts_multiple_acknowledgment_leads(self):
+        for text in ("Okay, great, thanks.", "Got it. Sounds good, thank you very much!"):
+            with self.subTest(text=text):
+                self.assertTrue(only_thanks(text))
+        self.assertFalse(only_thanks("Okay, great, thanks, what's the weather?"))
+
 
 class CallHistoryTest(unittest.TestCase):
     """A question about this call's own turns is conversation: it runs no task and reaches no tools session.
