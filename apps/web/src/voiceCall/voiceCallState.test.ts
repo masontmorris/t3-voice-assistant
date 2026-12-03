@@ -70,6 +70,13 @@ it("keeps a relayed thread line apart from the free reply around it", () => {
   ]);
 });
 
+it("surfaces a failed turn without ending the call", () => {
+  const frames = ['{"type":"turn_end"}', '{"type":"turn_done","error":"turn_failed"}'];
+  const { call } = play(frames);
+  expect(call).toMatchObject({ phase: "listening", error: null, turnFailure: "turn_failed" });
+  expect(play([...frames, '{"type":"turn_start"}']).call.turnFailure).toBeNull();
+});
+
 it("ignores frames it does not know and freezes once the call has ended", () => {
   const { call } = play(['{"type":"pong","t":1}', "not json", '{"type":"say","turn":1}']);
   expect(call).toEqual(start);

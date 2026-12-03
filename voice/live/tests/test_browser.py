@@ -285,6 +285,70 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.live.t3 = tasks_over(self, seam)
         await self.call_on_thread(thread)
 
+    async def finish_thread_call(self, ws):
+        await ws.send(f"auth {test_server.SECRET}")
+        await ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+        await self.until(ws, "ready", [])
+        await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+        await self.until(ws, "turn_done", [])
+        await ws.send(json.dumps({"type": "finish"}))
+        # The old handler kept serving the call instead of acknowledging its end.
+        await ws.send(json.dumps({"type": "ping", "t": 0}))
+        self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                         {"type": "transcript_save", "status": "saving"})
+
+    async def test_a_failed_turn_reports_a_code_not_the_exception(self):
+        async def fail(*_args, **_kw):
+            raise RuntimeError("private upstream detail")
+
+        with mock.patch.object(server, "run_clip", fail):
+            async with await self.browser() as ws:
+                await ws.send(f"auth {test_server.SECRET}")
+                await ws.send(json.dumps({"type": "hello", "mode": "vad"}))
+                await self.until(ws, "ready", [])
+                await self.send(ws, noise(500) + tone(600) + noise(900, seed=1))
+                done = await self.until(ws, "turn_done", [])
+        self.assertEqual(done["error"], "turn_failed")
+
+    async def test_a_refused_save_reports_failure_without_words(self):
+        seam = F.FakeSeam(read=F.state(thread="t5")).answer("record_call", F.refusal("not_found"))
+        self.live.t3 = tasks_over(self, seam)
+        async with await self.browser() as ws:
+            await self.finish_thread_call(ws)
+            self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                             {"type": "transcript_save", "status": "failed"})
+        self.assertEqual(len([call for call in seam.calls if call[0] == "record_call"]), 1)
+
+    async def test_a_transient_save_retries_the_same_call_while_the_next_call_can_start(self):
+        seam = F.FakeSeam(read=F.state(thread="t5")).answer("record_call", F.unavailable())
+        unblock, retrying = threading.Event(), threading.Event()
+        self.addCleanup(unblock.set)
+        original = seam.record_call
+
+        def record(*args):
+            if any(call[0] == "record_call" for call in seam.calls):
+                retrying.set()
+                unblock.wait(5)
+            return original(*args)
+
+        seam.record_call = record
+        self.live.t3 = tasks_over(self, seam)
+        async with await self.browser() as ws:
+            try:
+                await self.finish_thread_call(ws)
+                self.assertTrue(await asyncio.to_thread(retrying.wait, 5))
+                async with await self.browser() as next_ws:
+                    await next_ws.send(f"auth {test_server.SECRET}")
+                    await next_ws.send(json.dumps({"type": "hello", "mode": "vad", "thread": "t5"}))
+                    await self.until(next_ws, "ready", [])
+                    unblock.set()
+                    self.assertEqual(json.loads(await asyncio.wait_for(ws.recv(), 5)),
+                                     {"type": "transcript_save", "status": "saved"})
+            finally:
+                unblock.set()
+        first, second = [call for call in seam.calls if call[0] == "record_call"]
+        self.assertEqual(first, second, "retry the identical idempotent write")
+
     async def test_a_second_call_keeps_its_t3_state_while_the_first_one_is_still_saving(self):
         states = {tid: F.state(thread=tid, title=title) for tid, title in (("t5", "Add a clamp helper"),
                                                                            ("t6", "Fix the flaky ASR test"))}
@@ -345,7 +409,7 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_transcript_t3_will_not_take_ends_the_call_cleanly_and_logs_no_words(self):
         seam = F.FakeSeam(read=F.state(thread="t5", title="Add a clamp helper"))
-        seam.answer("record_call", F.unavailable())
+        seam.answer("record_call", F.refusal("not_found"))
         with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             await self.talk_on_thread(seam)
         self.assertIn("call transcript was not recorded", out.getvalue())

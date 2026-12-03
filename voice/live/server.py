@@ -13,9 +13,12 @@ cannot set the header. The secret never goes in a URL, a log or the page.
 
 Wire format. Binary frames are PCM16 mono: 16 kHz up from the client, LFM3's output rate down, 40 ms per frame
 down. Text frames are JSON control messages:
-  client -> server  hello {mode: vad|ptt, record, thread?}, ping {t}, ptt {down}, played {t, pcm}, bye
+  client -> server  hello {mode: vad|ptt, record, thread?}, ping {t}, ptt {down}, played {t, pcm}, bye, finish
   server -> client  ready, pong {t}, turn_start, turn_end, heard {text}, reply_start {rate}, say {text, relay?},
-                    reply_end, duck, unduck, barge_in, turn_done
+                    reply_end, duck, unduck, barge_in, turn_done {error?}, transcript_save {status}
+
+`ready.transcript_save` advertises support for `finish`: stop the call but keep its socket for transcript status
+(`saving`, then `saved` or `failed`, or `empty` for no transcript). `turn_done.error` is a code, not exception text.
 
 `heard` is the caller's final transcript for the turn and `say` each piece of reply text as its audio goes out, with
 `relay` set on a line that relays a T3 thread; they are the captions a client shows. A hello with `thread` opens the
@@ -552,7 +555,12 @@ class Conversation:
                 if isinstance(message, bytes):
                     self.on_audio(message)
                 else:
-                    await self.on_control(json.loads(message))
+                    control = json.loads(message)
+                    if control.get("type") == "finish":
+                        if self.call_recording is not None:
+                            self.call_recording.hangup = True
+                        return True
+                    await self.on_control(control)
         finally:
             try:
                 await self.close()
@@ -827,7 +835,8 @@ class Conversation:
                 return
             self.start_recording(message)
             await self.ws.send(json.dumps({"type": "ready", "mode": self.mode, **vars(self.live.settings),
-                                           **self.live.summarisers(), "record": self.call_recording is not None}))
+                                           **self.live.summarisers(), "record": self.call_recording is not None,
+                                           "transcript_save": True}))
         elif kind == "summariser":
             t3 = self.live.t3
             ok = t3 is not None and await asyncio.to_thread(t3.use_summariser, str(message.get("id")))
@@ -890,19 +899,19 @@ class Conversation:
 
     @staticmethod
     async def save_transcript(t3, thread, call_id, started, ended, lines):
-        """Record a finished call's transcript on its thread, within RECORD_TIMEOUT_S. A failure is logged without the
-        transcript and never spoken; the call has already ended."""
+        """Record a finished call's transcript on its thread, within RECORD_TIMEOUT_S."""
         try:
             done = await asyncio.wait_for(
                 asyncio.to_thread(t3.record_call, thread, call_id, started, ended, lines), RECORD_TIMEOUT_S)
         except TimeoutError:
             print("call transcript was not recorded: T3 did not answer in time", flush=True)
-            return
-        except Exception as exc:
-            print(f"call transcript was not recorded: {type(exc).__name__}", flush=True)
-            return
+            return False
+        except Exception:
+            print("call transcript was not recorded: T3 write failed", flush=True)
+            return False
         print(f"call transcript {'recorded' if done else 'was not recorded: T3 did not take it'} "
               f"({len(lines)} lines)", flush=True)
+        return done
 
     def start_turn(self, pcm, barge_in=False):
         """A new turn starts. A barge-in stops the reply the client is playing. A turn that has spoken and is still
@@ -1121,6 +1130,7 @@ class Conversation:
         live = self.live
         turn.decider = TurnDecider(live.decider, live.decider_lock)
         partial = {}
+        failure = None
         try:
             if prior is not None:
                 await asyncio.gather(prior, return_exceptions=True)
@@ -1159,6 +1169,7 @@ class Conversation:
             record = {"clip": turn.name, "cancelled": turn.cancelled, **partial}
         except Exception as exc:
             record = {"clip": turn.name, "error": repr(exc), **partial}
+            failure = "turn_timeout" if isinstance(exc, TimeoutError) else "turn_failed"
         finally:
             self.voice_turn = None
         turn.decider.closed = True
@@ -1177,7 +1188,8 @@ class Conversation:
             turn.barge_in.heard.add_done_callback(lambda _: self.write_record(turn, record))
         replies = [r for r in record.get("replies", []) if r.get("text") and r.get("delivery", "sent") == "sent"]
         done = {"type": "turn_done", "turn": turn.n, "transcript": record.get("final_transcript"),
-                "replies": [r.get("text") for r in replies], "error": record.get("error"),
+                "replies": [r.get("text") for r in replies],
+                "error": None if turn.cancelled else failure or ("turn_failed" if record.get("error") else None),
                 "cancelled": turn.cancelled,
                 "rows": [r["row"] for r in replies if r.get("row")],
                 "metrics": {**record.get("metrics", {}), **turn.metrics()}}
@@ -1244,7 +1256,8 @@ class Conversation:
         replies = [r for r in record["replies"] if r["delivery"] == "sent"]
         rows = [r["row"] for r in replies if r["row"]]
         self.post({"type": "turn_done", "turn": turn.n, "idle": True, "transcript": None,
-                   "replies": [r["text"] for r in replies], "rows": rows, "error": record.get("error"),
+                   "replies": [r["text"] for r in replies], "rows": rows,
+                   "error": "turn_failed" if not turn.cancelled and record.get("error") else None,
                    "cancelled": turn.cancelled, "given_back": bool(record.get("given_back")),
                    "metrics": turn.metrics()})
         print(f"{turn.name} idle {json.dumps({'rows': rows, 'muted': turn.muted})}", flush=True)
@@ -1341,7 +1354,7 @@ class Live:
             await asyncio.to_thread(self.t3.begin_call)
         print(f"client connected from {ws.remote_address[0]}", flush=True)
         try:
-            await conversation.run()
+            report_save = await conversation.run()
         finally:
             # This call's own state goes before the next call may begin; its transcript saves after, never in the way.
             save = conversation.finish_call()
@@ -1353,6 +1366,16 @@ class Live:
                 task = asyncio.create_task(save)
                 self.saves.add(task)
                 task.add_done_callback(self.saves.discard)
+        if report_save:
+            try:
+                if save is None:
+                    await ws.send(json.dumps({"type": "transcript_save", "status": "empty"}))
+                else:
+                    await ws.send(json.dumps({"type": "transcript_save", "status": "saving"}))
+                    saved = await asyncio.shield(task)
+                    await ws.send(json.dumps({"type": "transcript_save", "status": "saved" if saved else "failed"}))
+            except ConnectionClosed:
+                pass
 
 
 async def wait_for_stop(max_minutes, stop_file=STOP_FILE):
