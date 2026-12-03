@@ -287,6 +287,12 @@ class ActionClaimTurn(NoteTurn):
         await self.turn(["It's approved.", "Sorry, I can't verify that."], reply_check=check)
         self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
 
+    async def test_the_safe_reply_retries_when_the_voice_paraphrases_it(self):
+        await self.turn(["It's approved.", "Sorry, I can't verify that approval.", "Sorry, I can't verify that."],
+                        reply_check=self.no_judge())
+        self.assertEqual(self.spoken, ["Sorry, I can't verify that."])
+        self.assertIn("Reply with only the quoted words", texts(self.voice)[-1])
+
     def no_judge(self):
         t3 = SimpleNamespace(decider=None, claim_facts=lambda: None, correction=lambda *_: None)
         call = SimpleNamespace(live=SimpleNamespace(t3=t3, claims=None))

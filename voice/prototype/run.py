@@ -576,8 +576,10 @@ async def relay_draft(session, rate, since, line, abandoned=lambda: False, attem
     """The call's own voice says the checked draft. The response stops at the first word that is not the draft's, so
     a reply that goes off the words leaves only its start in the session. `abandoned()` is true once the turn is
     cancelled or muted; a relay that finds it so after the floor opens makes no response."""
-    text = speakable(line, "relay_draft").text
+    return await _relay_text(session, rate, since, speakable(line, "relay_draft").text, abandoned, attempt)
 
+
+async def _relay_text(session, rate, since, text, abandoned, attempt):
     async def generate():
         try:
             await floor_free(session)
@@ -604,6 +606,23 @@ async def relay_draft(session, rate, since, line, abandoned=lambda: False, attem
         # The next turn shares this socket and must start after the discarded response ends.
         await response
         raise
+
+
+async def say_unverified(session, rate, since, speak, is_muted):
+    for attempt in range(MAX_RELAYS):
+        reply, pcm = await _relay_text(session, rate, since, UNVERIFIED_LINE, is_muted, attempt)
+        if (reply["status"] == "completed" and not reply["function_calls"] and pcm
+                and recites(reply["text"], UNVERIFIED_LINE) and not is_muted()):
+            reply["first_audio_generated_after_s"] = reply["first_audio_after_s"]
+            reply["first_audio_after_s"] = session.clock() - since
+            if speak is not None:
+                speak(reply["text"], pcm, False)
+                speak(reply["text"], b"", True)
+            return {**reply, "delivery": "sent"}
+        if (is_muted() or reply["status"] not in ("completed", "cancelled", "incomplete")
+                or reply.get("status_reason") == "turn_detected"):
+            break
+    return {**reply, "first_audio_after_s": None, "speech_s": 0.0, "delivery": "refused"}
 
 
 # The whole hold on a withdrawing reply, the wait for the check's lock included. The check takes a median 23 ms and at
@@ -1394,11 +1413,7 @@ async def run_clip(source, inject, status_only, url, decider, delay_s, out, part
                 log("reply", reply="no_answer", text=held["text"])
         if (action_hold is not None and not is_muted() and not interrupted
                 and not any(r["speech_s"] for r in replies) and any(r.get("delivery") == "refused" for r in replies)):
-            async def hold_unverified(text):
-                return not is_muted() and recites(text, UNVERIFIED_LINE)
-
-            _, held, _ = await speak_note(voice, out_rate, clock(), relay_note(UNVERIFIED_LINE), [], log,
-                                          speak=speak, hold=hold_unverified)
+            held = await say_unverified(voice, out_rate, clock(), speak, is_muted)
             replies.append({"kind": "no_answer", **held})
             log("reply", reply="no_answer", text=held["text"], delivery=held.get("delivery"))
         if action_check is not None:
