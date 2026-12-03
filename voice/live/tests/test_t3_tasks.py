@@ -1004,6 +1004,19 @@ class Tell(unittest.TestCase):
 
 
 class Stop(unittest.TestCase):
+    def test_a_project_with_a_similar_title_does_not_make_the_thread_title_ambiguous(self):
+        title = "Polish the Main Menu"
+        line = "Should I stop Polish Main Menu?"
+        for project in ("Polish a Main Menu", "Polish Main Menu"):
+            with self.subTest(project=project):
+                seam = F.FakeSeam(projects=(("p1", project, ()),))
+                seam.listing = listing(("t5", title))
+                t3 = worded(tasks_over(self, seam), FakeText())
+                t3.speech.lane = Lane(Wordings(line))
+                update = t3.about("k1", STOP, f"Stop the {title} thread.", 0)
+                self.assertEqual(said(update), [("confirm_stop", title)])
+                self.assertEqual(t3.say(update).text, line)
+
     def seam(self):
         seam = F.FakeSeam()
         seam.listing = listing(*THREADS)

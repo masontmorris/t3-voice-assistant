@@ -78,8 +78,8 @@ class Keeps:
 class Before(Speech):
     """`Speech` as it was: a refused wording that comes back is not read again."""
 
-    def accept(self, acts, text, worded_by, raw=None, *, known_names=frozenset(), again=False):
-        return super().accept(acts, text, worded_by, raw, known_names=known_names, again=False)
+    def accept(self, acts, text, worded_by, raw=None, *, known_names=frozenset(), project_names=frozenset(), again=False):
+        return super().accept(acts, text, worded_by, raw, known_names=known_names, project_names=project_names, again=False)
 
 
 def chosen(groups: list[str]):

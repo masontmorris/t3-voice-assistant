@@ -468,7 +468,8 @@ def field_names(line: str, acts: Iterable[Act], vocabulary: frozenset[str]) -> l
     return [f"says a field name: {name}" for name in said]
 
 
-def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) -> list[str]:
+def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str], *,
+                other_names: Iterable[str] = ()) -> list[str]:
     """Match known titles on token boundaries. Longer explicit titles take precedence, but a spoken variant of a
     thread title cannot claim another known title."""
     slots = [normalise(value) for act in acts for slot in act.slots.values() for value in _named_values(slot)]
@@ -478,9 +479,10 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) ->
     threads = {normalise(value) for act in acts if "thread" in act.slots for value in _named_values(act.slots["thread"])}
     variants = {" ".join(word for word, _, _ in span) for title in threads
                 for span in _matching_spans(words, title, thread=True)}
-    candidates = {normalise(name): name for name in known_names if name}
-    title_counts = Counter(_title_words(title.split()) for title in threads | candidates.keys())
-    aliases = variants - candidates.keys() - explicit
+    known_threads = {normalise(name): name for name in known_names if name}
+    candidates = {normalise(name): name for name in other_names if name} | known_threads
+    title_counts = Counter(_title_words(title.split()) for title in threads | known_threads.keys())
+    aliases = variants - known_threads.keys() - explicit
     ambiguous = {alias for alias in aliases if title_counts[_title_words(alias.split())] > 1}
     explicit.update(aliases - ambiguous)
     for name in explicit | ambiguous:

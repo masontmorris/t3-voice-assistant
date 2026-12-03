@@ -1655,7 +1655,7 @@ class T3Tasks:
         except (SeamRefused, SeamUnavailable, SeamConnectionEnded):
             return None
 
-    def known_names(self, listing: T.ThreadList | None = None) -> frozenset[str]:
+    def known_names(self, listing: T.ThreadList | None = None) -> tuple[frozenset[str], frozenset[str]]:
         seam = self.follow.seam
         projects = {p.name for p in seam.hello.projects} if seam is not None else set()
         with self.lock:
@@ -1663,7 +1663,7 @@ class T3Tasks:
         listing = listing or self._listing()
         if listing is not None:
             threads.update(thread.title for thread in listing.threads)
-        return frozenset(projects | threads)
+        return frozenset(threads), frozenset(projects)
 
     def say(self, update: L.Update, turns=()) -> Rendered:
         """The text model's words for `update`'s acts, fitted to `turns`, off the T3 lock. A summarised act gets its
@@ -1681,8 +1681,9 @@ class T3Tasks:
             acts, update.problems, update.refused = without_request(acts), (), ()
         update.acts = acts
         update.sequences = tuple(dict.fromkeys((*update.sequences, *read)))
+        threads, projects = self.known_names(listing)
         rendered = self.speech.render(acts, turns, update.problems, update.refused, update.tries,
-                                      known_names=self.known_names(listing), reread=update.reread)
+                                      known_names=threads, project_names=projects, reread=update.reread)
         refuse(update, rendered)
         return rendered
 
@@ -1794,9 +1795,10 @@ class Words:
     def retry_relay(self, draft, turns=()) -> Rendered | None:
         if len(draft.acts) != 1 or draft.acts[0].kind is not Say.THREAD_STATUS:
             return None
+        threads, projects = self.t3.known_names()
         return self.t3.speech.render(
             draft.acts, turns, problems=("the call could not recite this wording; use simpler wording for the same facts",),
-            refused=(draft.text,), attempt=1, known_names=self.t3.known_names())
+            refused=(draft.text,), attempt=1, known_names=threads, project_names=projects)
 
     def refuse(self, entry, rendered) -> None:
         refuse(self.update_for(entry), rendered)
