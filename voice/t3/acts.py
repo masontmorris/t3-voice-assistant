@@ -256,6 +256,7 @@ MAX_SENTENCES_PER_ACT = 2
 _NAMES = ("thread", "project", "candidates", "available", "begun_in")
 _QUOTE = "[\"\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
 _QUOTED = re.compile(rf"{_QUOTE}([^{_QUOTE[1:-1]}]*){_QUOTE}")
+_STRAIGHT_QUOTES = str.maketrans("’‘“”", "''\"\"")
 
 
 _TOKEN = re.compile(r"\d+(?:[.,:/]\d+)*|[%$€£]|\w+(?:'\w+)*")
@@ -268,8 +269,7 @@ def _words(text: str, *, arriving: bool = False) -> list[str]:
     word with its own separators ("1,500" is not "1.500"), and "$" and "%" are words. Who does what is never changed:
     "I" stays "I", so a line must say a person's own words as they were said. With `arriving`, `text` is the start of a
     reply, and a last word that more characters could still change ("don'", "1,") is left out."""
-    text = (text or "").lower().replace("’", "'").replace(
-        "‘", "'")
+    text = (text or "").lower().translate(_STRAIGHT_QUOTES)
     text = _MARKDOWN.sub(" ", text)
     found = list(_TOKEN.finditer(text))
     if arriving and found and (found[-1].end() == len(text) or text[found[-1].end()] in _MAY_CONTINUE):
@@ -288,7 +288,7 @@ _DOTS = ".…"
 
 def _word_spans(text: str) -> list[tuple[str, int, int]]:
     """`_words` with where each word sits in `text`."""
-    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.replace("’", "'").replace("‘", "'"))
+    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.translate(_STRAIGHT_QUOTES))
     lowered = flat.lower()
     offsets = [i for i, char in enumerate(flat) for _ in char.lower()] if len(lowered) != len(flat) else []
     spans = []
@@ -390,7 +390,8 @@ def _draft_wording(text: str, acts: Iterable[Act]) -> str:
         recipients = [(span[0][1], span[-1][2]) for span in
                       _matching_spans(_word_spans(text), act.slots.get("thread", ""), thread=True)]
         quoted, unquoted = [], []
-        for match in re.finditer(rf"(?<!\w){re.escape(message)}(?!\w)", text, re.IGNORECASE):
+        literal = re.escape(message.translate(_STRAIGHT_QUOTES))
+        for match in re.finditer(rf"(?<!\w){literal}(?!\w)", text.translate(_STRAIGHT_QUOTES), re.IGNORECASE):
             start, end = match.span()
             marks = text[start - 1:start] + text[end:end + 1]
             if marks in ('""', "“”", "''", "‘’"):

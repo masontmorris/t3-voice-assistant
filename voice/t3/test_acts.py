@@ -224,6 +224,21 @@ class NamesInTheForm(unittest.TestCase):
                 self.assertEqual(check(line, [chosen]), form_problems)
                 self.assertEqual(check_names(line, (chosen,), names, other_names=[title, short]), name_problems)
 
+    def test_verbatim_message_span_accepts_straight_or_curly_quotes(self):
+        title = "Polish the Main Menu"
+        project = "Polish Main Menu"
+        known = [title, "Polish a Main Menu"]
+        for stored, spoken in (
+            (f"don't check {project}", f"don’t check {project}"),
+            (f'check "{project}"', f"check “{project}”"),
+            (f"check ‘{project}’", f"check '{project}'"),
+        ):
+            with self.subTest(stored=stored, spoken=spoken):
+                tell = act(Kind.CONFIRM_TELL, thread=title, message=stored)
+                line = f'Should I tell {title}, "{spoken}"?'
+                self.assertEqual(check_names(line, (tell,), known, other_names=[project]), [])
+                self.assertEqual(check(line, [tell]), [])
+
     def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
         status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
         self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
