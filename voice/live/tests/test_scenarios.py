@@ -333,19 +333,26 @@ class FollowUp(unittest.TestCase):
         connect.assert_not_called()
         spawn.assert_not_called()
 
-    def lookup(self, place, day):
-        return {"tool": "weather", "outcome": "ok", "arguments": {"place": place, "when": "x"},
+    def lookup(self, place, day, when="day after tomorrow"):
+        return {"tool": "weather", "outcome": "ok", "arguments": {"place": place, "when": when},
                 "detail": {"days": [{"date": day}]}}
 
     def test_the_follow_up_must_keep_the_place_and_land_one_day_after_tomorrow(self):
         plan = S.follow_up(S.Pool())
         city = S.CITIES[0]
-        first = turn(0, tools=[self.lookup(city, "2026-11-21")])
+        first = turn(0, tools=[self.lookup(city, "2026-11-21", "tomorrow")])
         self.assertEqual(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-22")])]))), [])
         self.assertEqual(len(failed(plan.check(call([first, turn(1, tools=[self.lookup("Paris", "2026-11-22")])])))), 2)
         self.assertEqual(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-20")])]))),
                          ["the follow-up's forecast is for the next day"])
         self.assertEqual(len(failed(plan.check(call([first, turn(1)])))), 2)
+
+    def test_the_follow_up_cannot_pass_if_the_first_forecast_fell_back_to_today(self):
+        plan = S.follow_up(S.Pool())
+        city = S.CITIES[0]
+        first = turn(0, tools=[self.lookup(city, "2026-11-20", "today")])
+        second = turn(1, tools=[self.lookup(city, "2026-11-21", "tomorrow")])
+        self.assertIn("the first question ran tomorrow's forecast for the city", failed(plan.check(call([first, second]))))
 
 
 class Silence(unittest.TestCase):

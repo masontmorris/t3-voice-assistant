@@ -452,7 +452,8 @@ def follow_up(pool: Pool) -> Plan:
         first_run = weather[0][0] if turns and weather[0] else None
         second_run = weather[1][0] if len(turns) > 1 and weather[1] else None
         first, second = (r["arguments"] if r else None for r in (first_run, second_run))
-        out = [ok("the first question ran a forecast for the city", first is not None
+        out = [ok("the first question ran tomorrow's forecast for the city", first is not None
+                   and first.get("when") == "tomorrow"
                    and city.lower() in str(first.get("place", "")).lower(), f"the forecast ran with {first}", 0),
                 ok("the follow-up kept the place", second is not None
                    and city.lower() in str(second.get("place", "")).lower(),
