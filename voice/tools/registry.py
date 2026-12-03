@@ -37,7 +37,7 @@ from voice.tools import agent, lookups, open_meteo
 from voice.tools.mcp import StdioClient
 
 VOICE_HOME = Path(os.environ.get("VOICE_HOME", Path.home() / "voice"))
-MCP_TIME = [str(VOICE_HOME / "venv-mcp-time" / "Scripts" / "mcp-server-time.exe")]
+MCP_TIME = [str(VOICE_HOME / "venv-mcp-time" / ("Scripts/mcp-server-time.exe" if os.name == "nt" else "bin/mcp-server-time"))]
 NONE, GENERAL = "none", "agent"
 # The two options that are not a registered tool. `none` starts nothing; `agent` is the general worker.
 NONE_LINE = "No tool: conversation, a reaction, or a question the assistant answers from this call's own words."
