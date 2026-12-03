@@ -145,10 +145,43 @@ call, you can start another while the transcript saves. A notice tells you wheth
 save succeeded. If it couldn't be confirmed, check the call's thread and make sure T3
 is connected.
 
-A saved transcript appears in the thread as a collapsed **Voice call** card. Open it to
-read who said what, and for a line about a thread, select **Evidence** to see what it was
-based on. The transcript is text only and stays yours: agents, shared guests, and
-summaries handed to another model never see it, or that a call happened.
+### What goes where
+
+- **T3 transcript.** A saved transcript appears as a text-only **Voice call**
+  card in the thread you opened it from. Open it to read who said what, and
+  select **Evidence** on a line about a thread to see what it was based on.
+  Shared guests cannot see the card, and T3
+  does not include it in agent context or thread summaries. If you ask the voice
+  to send a message to an agent, that message goes to the agent as usual.
+- **Raw audio.** Your microphone audio goes to your voice server, which
+  transcribes it and sends synthesized reply audio back. Raw audio is not sent
+  to the hosted decider or attached to the T3 card.
+- **Model requests.** By default, Liquid AI's hosted d1.2 decider receives
+  derived text, which can include partial and final transcripts, reply text,
+  and relevant thread context, to decide what you mean and check replies.
+  `--decider d1` uses a local decider and does not send these decisions to
+  Liquid. This does not switch the separate cloud thread summarizer to a local
+  model or change where T3 agent requests go.
+- **Voice host records.** By default the voice server does not save audio
+  recordings or full turn records. For debugging, start it with `--evidence`
+  to save microphone, reply and overlap audio and detailed turn records. On
+  Unix these files are owner-only. The startup log prints the records folder;
+  stop the server and delete that folder to remove the debug files. Runs in the
+  default location are pruned after seven days of inactivity the next time
+  you start with `--evidence`. If you set `--out`, use a separate private
+  directory and delete it yourself. The server does not remove recordings
+  made by older versions; check `$VOICE_HOME/evidence/live` and any previous
+  `--out` location for those.
+- **Voice host model caches.** Debug evidence is separate from the hosted
+  decider's local cache: Liquid request and response text can be cached under
+  `$VOICE_HOME/evidence/liquid/cache` even when `--evidence` is off. The
+  adjacent spend ledger tracks request usage. Local `d1` mode does not add
+  Liquid cache entries or remove existing ones. To clear old Liquid model
+  text, stop the server and delete the `cache` directory. If configured with
+  `--decider cloud`, OpenRouter's decider instead caches requests and
+  responses under `$VOICE_HOME/evidence/live/decider-cache` by default. The cloud thread
+  summarizer can retain its text results separately under
+  `$VOICE_HOME/state/t3-pick-cache`.
 
 ## Improve recognition
 

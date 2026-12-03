@@ -4,8 +4,11 @@ import asyncio
 import io
 import base64
 import json
+import os
+import stat
 import tempfile
 import threading
+import time
 import unittest
 from dataclasses import replace
 import urllib.request
@@ -31,10 +34,10 @@ from voice.t3.journal import Status
 from voice.live.t3_tasks import Question
 
 
-def make_live(tmp):
+def make_live(tmp, **options):
     args = SimpleNamespace(silence_ms=700, start_ms=100, preroll_ms=300, floor_dbfs=-50.0, margin_db=10.0,
                            max_turn_s=30.0, prompt=Path(tmp) / "prompt.txt", delay=4.0,
-                           segmenter="hybrid", snapshot="reply", recall="note", call_recording="on")
+                           segmenter="hybrid", snapshot="reply", recall="note", **options)
     return server.Live(args, "ws://unused", decider=None, tools=None, out=Path(tmp),
                        secret=test_server.SECRET)
 
@@ -42,14 +45,14 @@ def make_live(tmp):
 class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.live = make_live(self.tmp.name)
+        self.live = make_live(self.tmp.name, evidence=True, call_recording="on")
         self.patch = mock.patch.object(server, "run_clip", test_server.fake_run_clip)
         self.patch.start()
         self.addCleanup(self.patch.stop)
         session_patch = mock.patch.object(server.Session, "open", test_server.FakeVoice.open)
         session_patch.start()
         self.addCleanup(session_patch.stop)
-        self.ws_server = await serve(self.live.handler, "127.0.0.1", 0,
+        self.ws_server = await serve(lambda ws: self.live.handler(ws), "127.0.0.1", 0,
                                      process_request=server.authorize(test_server.SECRET))
         port = self.ws_server.sockets[0].getsockname()[1]
         self.url = f"ws://127.0.0.1:{port}"
@@ -319,6 +322,7 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done["error"], "turn_failed")
 
     async def test_an_upstream_reply_failure_is_visible_only_when_no_fallback_plays(self):
+        self.live.out = None
         for event in ({"type": "error", "error": {"type": "private_model_error"}},
                       {"type": "response.done", "response": {"status": "failed"}}):
             for fallback in (False, True):
@@ -581,6 +585,12 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         outside[window] = False
         self.assertTrue(np.array_equal(conversation[outside], mic[outside]),
                         "the reply the server sent is not in the recording unless the page reported playing it")
+        root = Path(self.tmp.name)
+        self.assertTrue((root / "turn_001_input.wav").is_file())
+        self.assertTrue((root / "turn_001.json").is_file())
+        if os.name == "posix":
+            for path in root.rglob("*"):
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700 if path.is_dir() else 0o600, path)
 
     async def test_a_dropped_connection_still_leaves_a_partial_recording(self):
         await self.call(hangup=False, reported=[self.played(0.2, 500, 1_600)])
@@ -606,6 +616,28 @@ class BrowserPathTest(unittest.IsolatedAsyncioTestCase):
         await self.call()
         await self.call()
         self.assertEqual((self.manifest(1)["turns"]["first"], self.manifest(2)["turns"]["first"]), (1, 2))
+
+    async def test_default_call_does_not_save_evidence_even_if_requested_by_the_client(self):
+        self.live = make_live(self.tmp.name)
+        _, ready = await self.call(record=True)
+        self.assertFalse(ready["record"])
+        self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
+
+
+class EvidenceDirectoryTest(unittest.TestCase):
+    def test_old_managed_runs_expire_without_touching_legacy_or_custom_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "evidence"
+            expired = server.evidence.run_directory(parent, None)
+            recent = server.evidence.run_directory(parent, None)
+            custom = server.evidence.run_directory(parent, parent / "run-12345678")
+            legacy = server.evidence.run_directory(parent, parent / "20261203-061133")
+            old = time.time() - server.evidence.MAX_AGE_S - 60
+            os.utime(expired, (old, old))
+            os.utime(custom, (old, old))
+            os.utime(legacy, (old, old))
+            newest = server.evidence.run_directory(parent, None)
+            self.assertCountEqual(parent.iterdir(), [recent, custom, legacy, newest])
 
 
 if __name__ == "__main__":
