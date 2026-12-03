@@ -17,6 +17,32 @@ This fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code) explores a 
 
 Trace imports from `voice/live/server.py` and `voice/live/client.py` before moving a research package back into `voice/`.
 
+## Release checks
+
+The `Voice` workflow (`.github/workflows/voice.yml`) runs on GitHub-hosted runners for every PR into and push to a
+`voice/*` branch, so a fork without the Blacksmith runners `ci.yml` uses still gets it:
+
+- **CPU tests and seam check.** `voice/ci/test.sh` runs every Python and Node test under `voice/` with the client
+  requirements, PortAudio and the reference MCP time server installed, so the live-audio and MCP tests run instead of
+  skipping. A skip must be listed in `voice/ci/known_skips.txt` (`[posix] id` or `[nt] id` for a test only one
+  platform can run) and a failure in `voice/ci/known_failures.txt`. The seam check fails on an upstream file missing
+  from [seam.md](seam.md).
+- **Seam and app tests.** The server's `src/voiceSeam/` tests, including the replays of real provider runs, and the web
+  app's call unit tests.
+- **The app's call path.** `scripts/scenarios/voice-call.e2e.ts` drives the real app in Chromium against a scripted
+  voice server: Settings, the call button, the capture and playback worklets and socket, captions, a barge-in, a call
+  kept across navigation, hang-up, and the transcript card the voice server records through the seam; then a refused
+  secret, a dropped socket and a refused microphone. Only the microphone (a tone) and the voice's speech are scripted.
+
+Before a release, two checks stay manual because CI has neither the hardware nor the models:
+
+- **The whole-call gate** below. Run it with `--long` before promising quick voice confirmations: `short-yes` and the
+  withdrawn questions still carry known intermittent failures.
+- **A packaged real-device smoke** on each supported desktop platform: install the packaged app, grant the microphone
+  when asked, call a voice server on loopback and one over the tailnet (`wss://` to a `*.ts.net` name), talk over a
+  reply, hang up, and check the transcript card. A denied microphone must show its message and leave dictation
+  working.
+
 ## Before merging a change to the call
 
 Run the whole-call gate before merging any change to `voice/live`, `voice/prototype` or `voice/t3`. It needs the GPU and

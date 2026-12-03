@@ -6,7 +6,8 @@ in sentence punctuation or start with a capital, including the literal parts of 
 built with a literal slot value that has a space in it, since a slot carries a fact, never wording.
 
 What it skips, because none of it is spoken: docstrings, log and print text, exception messages, assert messages,
-argparse text, the lifecycle table's row descriptions, the decider's tool descriptions, and the CLI drivers whose
+argparse text, the lifecycle table's row descriptions, the decider's tool descriptions, the claim judge's action
+scope, and the CLI drivers whose
 literals are what the person says to the voice.
 
 The T3 speaking entry points take only a RenderedLine and raise on a plain string (voice/t3/speech.py). As a second
@@ -30,8 +31,10 @@ SPEAKING = {
     "voice/prototype/run.py": ("say_acts", "say_t3"),
     "voice/live/server.py": ("run_idle", "speak_t3"),
 }
-# Top-level names whose literals are not the voice's: the decider's tool text and the person's side of the CLI.
-NOT_SPOKEN_NAMES = frozenset({"T3_TOOLS", "WAITING_ASKS", "WAITING_QUESTIONS", "WAITING_NOW", "ASKS", "drive", "smoke", "main", "transcript"})
+# Top-level names whose literals are not the voice's: the decider's tool text, the claim judge's action scope, and the
+# person's side of the CLI.
+NOT_SPOKEN_NAMES = frozenset({"T3_TOOLS", "ACTION_CLAIM_SCOPE", "WAITING_ASKS", "WAITING_QUESTIONS", "WAITING_NOW",
+                              "ASKS", "drive", "smoke", "main", "transcript"})
 NOT_SPOKEN_CALLS = frozenset({"log", "print", "add_argument", "add_parser", "ArgumentParser", "warn"})
 # A lifecycle row's first argument says when the row applies; what the row says comes after it.
 DESCRIBED_CALLS = frozenset({"Row"})

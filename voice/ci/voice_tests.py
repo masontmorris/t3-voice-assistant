@@ -103,12 +103,21 @@ def last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
-def load_baseline(path: Path) -> set[str]:
+PLATFORM_SCOPE = re.compile(r"^\[(?P<scope>[a-z]+)\]\s+(?P<entry>\S+)$")
+
+
+def load_baseline(path: Path, os_name: str = os.name) -> set[str]:
+    """The ids in a baseline file. An id written as `[posix] id` or `[nt] id` applies only where os.name is that."""
     if not path.is_file():
         return set()
     known = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         entry = line.split("#", 1)[0].strip()
+        scoped = PLATFORM_SCOPE.match(entry)
+        if scoped:
+            if scoped["scope"] != os_name:
+                continue
+            entry = scoped["entry"]
         if entry:
             known.add(entry)
     return known
