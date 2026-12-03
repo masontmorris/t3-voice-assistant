@@ -116,4 +116,5 @@ jobs:
         with:
           name: voice-call-scenario
           path: scripts/.e2e/
+          include-hidden-files: true
           if-no-files-found: ignore
