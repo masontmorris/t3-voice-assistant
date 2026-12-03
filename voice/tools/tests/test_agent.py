@@ -11,7 +11,7 @@ from voice.prototype.tests.test_tasks import ScriptedSegmenter
 from voice.segmentation import client
 from voice.tools import agent
 from voice.tools.registry import Outcome, ToolCall
-from voice.tools.tests.replay import replay_registry
+from voice.tools.replay import replay_registry
 from voice.tools.tests.test_registry import recorded_days
 
 SAN_DIEGO = ToolCall("weather", {"place": "San Diego", "when": "today"})

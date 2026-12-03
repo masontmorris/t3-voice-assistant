@@ -18,6 +18,7 @@ import base64
 import binascii
 from pathlib import Path
 
+from voice.live.evidence import open_private
 from voice.live.recording import MIC_RATE, SessionRecorder
 
 PLAYED_RATE = MIC_RATE
@@ -36,7 +37,7 @@ def call_dir(out):
     for n in range(1, 1000):
         path = out / f"call-{n:03d}"
         try:
-            path.mkdir()
+            path.mkdir(mode=0o700)
             return path
         except FileExistsError:
             continue
@@ -48,7 +49,7 @@ class BrowserRecording:
 
     def __init__(self, root, *, mode, first_turn):
         self.recorder = SessionRecorder(root, mode=mode, input_source="browser", server="live", origin=0.0,
-                                        notes=NOTES)
+                                        notes=NOTES, opener=open_private)
         self.first_turn = first_turn
         self.mic_frames = 0
         self.hangup = False

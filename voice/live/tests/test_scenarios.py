@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ import websockets
 from voice.live import rehearse as R
 from voice.live import scenarios as S
 from voice.live.scenario_score import Call, Judge, Result, Turn, Verdict, turn_of
+from voice.live.server import tool_profile
 from voice.t3.acts import Kind
 
 
@@ -304,18 +306,53 @@ class Lines(unittest.TestCase):
 
 
 class FollowUp(unittest.TestCase):
-    def lookup(self, place, day):
-        return {"tool": "weather", "outcome": "ok", "arguments": {"place": place, "when": "x"},
+    def test_every_scenario_city_keeps_its_place_and_advances_one_day_offline(self):
+        pool = S.Pool()
+        with (patch.object(socket.socket, "connect", side_effect=AssertionError("offline lookup")) as connect,
+              patch.object(subprocess, "Popen", side_effect=AssertionError("offline lookup")) as spawn,
+              tool_profile("replay") as tools):
+            for city in S.CITIES:
+                with self.subTest(city=city):
+                    plan = S.follow_up(pool)
+                    earlier, turns = None, []
+                    for index, line in enumerate(plan.lines.values()):
+                        earlier = tools.dispatch(line, earlier).call
+                        self.assertIsNotNone(earlier, line)
+                        result = tools.run(earlier)
+                        self.assertEqual(result.outcome, "ok", result.detail)
+                        turns.append(turn_of(index, {"executions": {"x": {"tool": result.record()}}},
+                                             lambda _: []))
+                    first, second = (t.lookups[0] for t in turns)
+                    self.assertEqual((first["arguments"]["place"], second["arguments"]["place"]), (city, city))
+                    self.assertEqual((first["arguments"]["when"], second["arguments"]["when"]),
+                                     ("tomorrow", "day after tomorrow"))
+                    self.assertEqual(S.forecast_days(first, second), 1)
+                    self.assertEqual(failed(plan.check(call(turns))), [])
+                    clock = tools.run(tools.dispatch(f"What time is it in {city}?").call)
+                    self.assertEqual(clock.outcome, "ok", clock.detail)
+        connect.assert_not_called()
+        spawn.assert_not_called()
+
+    def lookup(self, place, day, when="day after tomorrow"):
+        return {"tool": "weather", "outcome": "ok", "arguments": {"place": place, "when": when},
                 "detail": {"days": [{"date": day}]}}
 
-    def test_the_follow_up_must_keep_the_place_and_land_six_days_after_tomorrow(self):
+    def test_the_follow_up_must_keep_the_place_and_land_one_day_after_tomorrow(self):
         plan = S.follow_up(S.Pool())
         city = S.CITIES[0]
-        first = turn(0, tools=[self.lookup(city, "2026-11-21")])
-        self.assertEqual(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-27")])]))), [])
-        self.assertEqual(len(failed(plan.check(call([first, turn(1, tools=[self.lookup("Paris", "2026-11-27")])])))), 3)
-        self.assertEqual(len(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-20")])])))), 1)
-        self.assertEqual(len(failed(plan.check(call([first, turn(1)])))), 3)
+        first = turn(0, tools=[self.lookup(city, "2026-11-21", "tomorrow")])
+        self.assertEqual(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-22")])]))), [])
+        self.assertEqual(len(failed(plan.check(call([first, turn(1, tools=[self.lookup("Paris", "2026-11-22")])])))), 2)
+        self.assertEqual(failed(plan.check(call([first, turn(1, tools=[self.lookup(city, "2026-11-20")])]))),
+                         ["the follow-up's forecast is for the next day"])
+        self.assertEqual(len(failed(plan.check(call([first, turn(1)])))), 2)
+
+    def test_the_follow_up_cannot_pass_if_the_first_forecast_fell_back_to_today(self):
+        plan = S.follow_up(S.Pool())
+        city = S.CITIES[0]
+        first = turn(0, tools=[self.lookup(city, "2026-11-20", "today")])
+        second = turn(1, tools=[self.lookup(city, "2026-11-21", "tomorrow")])
+        self.assertIn("the first question ran tomorrow's forecast for the city", failed(plan.check(call([first, second]))))
 
 
 class Silence(unittest.TestCase):
@@ -639,7 +676,7 @@ class Gate(unittest.TestCase):
     def test_a_live_shutdown_timeout_still_stops_t3_and_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             args = SimpleNamespace(out=Path(tmp), long=False, only=None, spread=None, port=0, lfm_port=0,
-                                   max_minutes=1)
+                                   max_minutes=1, tools="replay")
             world = Mock()
             rig = R.Rig(args.out / "live", args.port, args.max_minutes)
             rig.__enter__ = Mock(return_value=rig)
