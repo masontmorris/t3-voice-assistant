@@ -255,6 +255,8 @@ MAX_SENTENCES_PER_ACT = 2
 # is.") in place of saying it, in 9 of 9 rehearsed relays, and says the same question without the marks.
 _NAMES = ("thread", "project", "candidates", "available", "begun_in")
 _QUOTE = "[\"\N{LEFT DOUBLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]"
+_QUOTED = re.compile(rf"{_QUOTE}([^{_QUOTE[1:-1]}]*){_QUOTE}")
+_STRAIGHT_QUOTES = str.maketrans("’‘“”", "''\"\"")
 
 
 _TOKEN = re.compile(r"\d+(?:[.,:/]\d+)*|[%$€£]|\w+(?:'\w+)*")
@@ -267,8 +269,7 @@ def _words(text: str, *, arriving: bool = False) -> list[str]:
     word with its own separators ("1,500" is not "1.500"), and "$" and "%" are words. Who does what is never changed:
     "I" stays "I", so a line must say a person's own words as they were said. With `arriving`, `text` is the start of a
     reply, and a last word that more characters could still change ("don'", "1,") is left out."""
-    text = (text or "").lower().replace("’", "'").replace(
-        "‘", "'")
+    text = (text or "").lower().translate(_STRAIGHT_QUOTES)
     text = _MARKDOWN.sub(" ", text)
     found = list(_TOKEN.finditer(text))
     if arriving and found and (found[-1].end() == len(text) or text[found[-1].end()] in _MAY_CONTINUE):
@@ -287,41 +288,74 @@ _DOTS = ".…"
 
 def _word_spans(text: str) -> list[tuple[str, int, int]]:
     """`_words` with where each word sits in `text`."""
-    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.lower().replace("’", "'").replace("‘", "'"))
-    if len(flat) != len(text):
-        return []
+    flat = _MARKDOWN.sub(lambda match: " " * len(match.group(0)), text.translate(_STRAIGHT_QUOTES))
+    lowered = flat.lower()
+    offsets = [i for i, char in enumerate(flat) for _ in char.lower()] if len(lowered) != len(flat) else []
     spans = []
-    for match in _TOKEN.finditer(flat):
+    for match in _TOKEN.finditer(lowered):
         word = match.group(0)
         for short, full in _CONTRACTIONS:
             word = word.replace(short, full)
-        spans.extend((part, match.start(), match.end()) for part in word.split())
+        start, end = match.span()
+        if offsets:
+            start, end = offsets[start], offsets[end - 1] + 1
+        spans.extend((part, start, end) for part in word.split())
     return spans
 
 
-def masked(text: str, value: str) -> str:
-    """`text` with each place `says` finds `value` replaced by "x". A name is said as given up to punctuation, so its
+_ARTICLES = {"a", "an", "the"}
+
+
+def _title_words(words: list[str]) -> tuple[str, ...]:
+    return tuple(word for word in words[:-1] if word not in _ARTICLES) + tuple(words[-1:])
+
+
+def _matching_spans(have: list[tuple[str, int, int]], value: str, *, thread: bool = False):
+    want = _words(value)
+    if not want:
+        return
+    words = [word for word, _, _ in have]
+    title = _title_words(want) if thread else ()
+    i = 0
+    while i < len(words):
+        if words[i:i + len(want)] == want:
+            end = i + len(want)
+        elif title and words[i] == title[0]:
+            end = i + 1
+            for word in title[1:]:
+                while end < len(words) and words[end] != word and words[end] in _ARTICLES:
+                    end += 1
+                if end == len(words) or words[end] != word:
+                    break
+                end += 1
+            else:
+                yield have[i:end]
+                i = end
+                continue
+            i += 1
+            continue
+        else:
+            i += 1
+            continue
+        yield have[i:end]
+        i = end
+
+
+def masked(text: str, value: str, *, thread: bool = False) -> str:
+    """`text` with each occurrence of `value` replaced by "x". A name is said as given up to punctuation, so its
     own punctuation (a clipped title's ellipsis, the stops inside a spoken request) is not the line's. Only the
     value's own characters are masked: a character the value does not have, between or after its words, stays for
     the form checks to judge."""
-    want = [word for word, _, _ in _word_spans(value)]
-    have = _word_spans(text)
-    if not want:
-        return text
     own = {c for c in value if not c.isalnum() and not c.isspace()}
     if own & set(_DOTS):
         own |= set(_DOTS)
     trail = re.search(r"[^\w\s]+$", value.rstrip())
-    out, at, i = [], 0, 0
-    while i <= len(have) - len(want):
-        if [word for word, _, _ in have[i:i + len(want)]] != want:
-            i += 1
-            continue
-        start = have[i][1]
-        for k in range(len(want)):
-            end = have[i + k][2]
-            if k + 1 < len(want):
-                following = have[i + k + 1][1]
+    out, at = [], 0
+    for spans in _matching_spans(_word_spans(text), value, thread=thread):
+        start = spans[0][1]
+        for k, (_, _, end) in enumerate(spans):
+            if k + 1 < len(spans):
+                following = spans[k + 1][1]
                 if all(c.isspace() or c in own for c in text[end:following]):
                     continue
                 out += [text[at:start], "x"]
@@ -334,8 +368,43 @@ def masked(text: str, value: str) -> str:
                 end += len(trail.group())
             out += [text[at:start], "x"]
             at = end
-        i += len(want)
     return "".join(out) + text[at:]
+
+
+def _mask_named_values(text: str, acts: Iterable[Act]) -> str:
+    named = ((name, v) for a in acts for name in RULES[a.kind].named if name in a.slots
+             for v in _named_values(a.slots[name]))
+    for name, value in sorted(named, key=lambda pair: len(pair[1]), reverse=True):
+        text = masked(text, value, thread=name == "thread")
+    return text
+
+
+_MESSAGE_BOUNDARY = "\0"
+
+
+def _draft_wording(text: str, acts: Iterable[Act]) -> str:
+    for act in acts:
+        message = act.slots.get("message")
+        if not message:
+            continue
+        recipients = [(span[0][1], span[-1][2]) for span in
+                      _matching_spans(_word_spans(text), act.slots.get("thread", ""), thread=True)]
+        quoted, unquoted = [], []
+        literal = re.escape(message.translate(_STRAIGHT_QUOTES))
+        for match in re.finditer(rf"(?<!\w){literal}(?!\w)", text.translate(_STRAIGHT_QUOTES), re.IGNORECASE):
+            start, end = match.span()
+            marks = text[start - 1:start] + text[end:end + 1]
+            if marks in ('""', "“”", "''", "‘’"):
+                if not any(left <= start and end <= right and (left, right) != (start, end)
+                           for left, right in recipients):
+                    quoted.append((start, end))
+            elif not any(left < end and start < right for left, right in recipients):
+                unquoted.append((start, end))
+        spans = quoted or unquoted
+        if len(spans) == 1:
+            start, end = spans[0]
+            text = text[:start] + _MESSAGE_BOUNDARY + text[end:]
+    return text
 
 
 def normalise(text: str) -> str:
@@ -382,29 +451,47 @@ def check(line: str, acts: Iterable[Act]) -> list[str]:
     if not text:
         return ["empty"]
     # A named value is said as given, so its own punctuation ("incl.", "...", a command's "|") is not the line's.
-    form = text
-    for value in sorted((v for a in acts for name in RULES[a.kind].named if name in a.slots
-                         for v in _named_values(a.slots[name])), key=len, reverse=True):
-        form = masked(form, value)
+    form = _mask_named_values(text, acts)
     if _NOT_SPEECH.search(form):
         problems.append("not plain speech")
     if any(RULES[a.kind].plain for a in acts) and _CODE.search(form):
         problems.append("reads code")
     if len(_SENTENCE.findall(form if form[-1] in ".!?" else form + ".")) > MAX_SENTENCES_PER_ACT * len(acts):
         problems.append("too long")
+    wording = _draft_wording(text, acts)
+    own_parts = wording.split(_MESSAGE_BOUNDARY)
     names = [v for a in acts for name in _NAMES if name in a.slots for v in _named_values(a.slots[name])]
-    if any(re.search(f"{_QUOTE}{re.escape(name)}{_QUOTE}", text, re.IGNORECASE) for name in names):
+    intrinsic_quotes = [match.span() for name in names if re.search(_QUOTE, name)
+                        for match in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", wording, re.IGNORECASE)]
+
+    def added_quotes(match: re.Match) -> bool:
+        return not any(start <= match.start() and match.end() <= end for start, end in intrinsic_quotes)
+
+    quoted = [_word_spans(match[1]) for match in _QUOTED.finditer(wording) if added_quotes(match)]
+    if any(added_quotes(match) for name in names
+           for match in re.finditer(f"{_QUOTE}{re.escape(name)}{_QUOTE}", wording, re.IGNORECASE)) or any(
+        span[-1] == words[-1] and all(word in _ARTICLES for word, _, _ in words[:len(words) - len(span)])
+        for words in quoted for a in acts if "thread" in a.slots for name in _named_values(a.slots["thread"])
+        for span in _matching_spans(words, name, thread=True)
+    ):
         problems.append("quotes around a name")
     expects_question = any(a.kind in QUESTIONS for a in acts)
     if expects_question and not text.endswith("?"):
         problems.append("not a question")
     if not expects_question and "?" in form:
         problems.append("unrequested question")
+    words = [_word_spans(part) for part in own_parts]
     for a in acts:
         for name in RULES[a.kind].named:
             if name in a.slots:
                 for value in _named_values(a.slots[name]):
-                    if not says(text, value):
+                    if name == "thread":
+                        mentioned = any(span for part in words for span in _matching_spans(part, value, thread=True))
+                    elif name in _NAMES:
+                        mentioned = any(says(part, value) for part in own_parts)
+                    else:
+                        mentioned = says(text, value)
+                    if not mentioned:
                         problems.append(f"{a.kind.value} {name} missing: {value}")
     for a in acts:
         # "The second one" is read against the order the options were stored in, so they are told in that order.
@@ -418,24 +505,32 @@ def field_names(line: str, acts: Iterable[Act], vocabulary: frozenset[str]) -> l
     """The names from the acts' own vocabulary (`vocabulary`: kind, field and enum names) that `line` says as words.
     A named value is the act's to say, so its own words are left out first; a name a thread reported ("load_config")
     is not in the vocabulary and is never refused."""
-    acts = list(acts)
-    form = line or ""
-    for value in sorted((v for a in acts for name in RULES[a.kind].named if name in a.slots
-                         for v in _named_values(a.slots[name])), key=len, reverse=True):
-        form = masked(form, value)
+    form = _mask_named_values(line or "", acts)
     said = list(dict.fromkeys(t.casefold() for t in _FIELD_TOKEN.findall(form) if t.casefold() in vocabulary))
     return [f"says a field name: {name}" for name in said]
 
 
-def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) -> list[str]:
-    """Match known titles on token boundaries, giving longer explicit titles precedence."""
-    slots = [normalise(value) for act in acts for slot in act.slots.values() for value in _named_values(slot)]
+def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str], *,
+                other_names: Iterable[str] = ()) -> list[str]:
+    """Match known titles on token boundaries. Longer explicit titles take precedence, but a spoken variant of a
+    thread title cannot claim another known title. Verbatim messages are not the draft's own wording."""
+    wording = _draft_wording(line, acts).split(_MESSAGE_BOUNDARY)
+    slots = [normalise(value) for act in acts for key, slot in act.slots.items() if key != "message"
+             for value in _named_values(slot)]
     explicit = {normalise(value) for act in acts for key in ("thread", "project", "available", "candidates", "begun_in")
                 if key in act.slots for value in _named_values(act.slots[key])}
-    candidates = {normalise(name): name for name in known_names if name}
-    for name in explicit:
+    threads = {normalise(value) for act in acts if "thread" in act.slots for value in _named_values(act.slots["thread"])}
+    variants = {" ".join(word for word, _, _ in span) for words in map(_word_spans, wording) for title in threads
+                for span in _matching_spans(words, title, thread=True)}
+    known_threads = {normalise(name): name for name in known_names if name}
+    candidates = {normalise(name): name for name in other_names if name} | known_threads
+    title_counts = Counter(_title_words(title.split()) for title in threads | known_threads.keys())
+    aliases = variants - known_threads.keys() - explicit
+    ambiguous = {alias for alias in aliases if title_counts[_title_words(alias.split())] > 1}
+    explicit.update(aliases - ambiguous)
+    for name in explicit | ambiguous:
         candidates.setdefault(name, name)
-    text = f" {normalise(line)} "
+    text = " " + f" {_MESSAGE_BOUNDARY} ".join(normalise(part) for part in wording) + " "
     problems = []
     for key in sorted(candidates, key=lambda name: (-len(name), name)):
         if not key:
@@ -443,7 +538,9 @@ def check_names(line: str, acts: tuple[Act, ...], known_names: Iterable[str]) ->
         pattern = f" {key} "
         if pattern not in text:
             continue
-        if key not in explicit and not any(pattern in f" {slot} " for slot in slots if slot not in explicit):
+        if key in ambiguous:
+            problems.append(f"ambiguous title: {key}")
+        elif key not in explicit and not any(pattern in f" {slot} " for slot in slots if slot not in explicit):
             problems.append(f"unlisted title: {candidates[key]}")
         while pattern in text:
             text = text.replace(pattern, " " + "_" * len(key) + " ")

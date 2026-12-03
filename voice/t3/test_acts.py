@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from voice.t3.acts import field_names, RULES, Kind, act, check, forbidden_claims, normalise, recites
+from voice.t3.acts import field_names, RULES, Kind, act, check, check_names, forbidden_claims, normalise, recites
 
 T = "Add a clamp helper"
 COMMAND = "cd ~/src/app && python -m pytest -q tests/test_parser.py 2>&1 | tail -40 && git status --short"
@@ -142,6 +142,139 @@ CLIPPED = "So, uh, I want to get some work going on, uhm, a small project. A too
 
 
 class NamesInTheForm(unittest.TestCase):
+    def test_a_thread_title_can_be_said_without_its_articles(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        for line in (
+            "The Polish Main Menu thread is finished and its todo list fixture is complete.",
+            "POLISH,   A MAIN MENU is finished.",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check(line, [status]), [])
+
+    def test_a_different_or_missing_thread_title_is_rejected(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        for line in ("The Polish Settings Menu is finished.", "It's finished."):
+            with self.subTest(line=line):
+                self.assertIn("thread_status thread missing: Polish the Main Menu", check(line, [status]))
+        article_only = act(Kind.THREAD_STATUS, thread="The", status="finished")
+        self.assertIn("thread_status thread missing: The", check("It's finished.", [article_only]))
+
+    def test_the_spoken_thread_title_takes_precedence_over_a_shorter_known_title(self):
+        status = act(Kind.THREAD_STATUS, thread="Polish the Main Menu", status="finished")
+        known = ["Polish the Main Menu", "Main Menu"]
+        self.assertEqual(check_names("Polish Main Menu is finished.", (status,), known), [])
+        self.assertEqual(check_names("Polish Main Menu is finished, as is Main Menu.", (status,), known),
+                         ["unlisted title: Main Menu"])
+
+    def test_an_exact_known_title_is_not_a_variant_of_another_thread(self):
+        known = ["Polish the Main Menu", "Polish Main Menu"]
+        for selected, other in (known, known[::-1]):
+            with self.subTest(selected=selected):
+                stop = act(Kind.CONFIRM_STOP, thread=selected)
+                self.assertEqual(check_names(f"Should I stop {other}?", (stop,), known),
+                                 [f"unlisted title: {other}"])
+                self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
+                self.assertEqual(check_names(f"Should I stop {other}?", (stop,), [selected]), [])
+
+    def test_a_shortened_title_shared_by_two_threads_is_ambiguous(self):
+        selected = "Polish the Main Menu"
+        stop = act(Kind.CONFIRM_STOP, thread=selected)
+        known = [selected, "Polish a Main Menu", "Main Menu"]
+        self.assertEqual(check_names("Should I stop Polish Main Menu?", (stop,), known),
+                         ["ambiguous title: polish main menu"])
+        self.assertEqual(check_names(f"Should I stop {selected}?", (stop,), known), [])
+        self.assertEqual(check_names("Should I stop Polish Main Menu?", (stop,), [selected, "Main Menu"]), [])
+
+    def test_followup_message_is_not_the_drafts_own_wording(self):
+        selected = "Polish the Main Menu"
+        project = "Polish Main Menu"
+        tell = act(Kind.CONFIRM_TELL, thread=selected, message=f"check {project} and Settings")
+        known = [selected, "Polish a Main Menu", "Settings", "X", "before after"]
+        line = f'Should I tell {selected}, "check {project} and Settings"?'
+        self.assertEqual(check(line, [tell]), [])
+        self.assertEqual(check_names(line, (tell,), known, other_names=[project]), [])
+        self.assertEqual(check_names(f'Should I tell {project}, "check {project} and Settings"?',
+                                     (tell,), known, other_names=[project]), ["ambiguous title: polish main menu"])
+        self.assertEqual(check_names(f'{line} What about Settings?', (tell,), known, other_names=[project]),
+                         ["unlisted title: Settings"])
+        self.assertEqual(check_names(f'before "check {project} and Settings" after', (tell,), known,
+                                     other_names=[project]), [])
+
+    def test_title_and_message_positions_in_realistic_drafts(self):
+        title = "Polish the Main Menu"
+        short = "Polish Main Menu"
+        known = [title, "Polish the Main", "Main Menu", "Menu", "Plan A"]
+        for chosen, line, names, form_problems, name_problems in (
+            (act(Kind.CONFIRM_STOP, thread=title), f"Should I stop {title}?", known, [], []),
+            (act(Kind.CONFIRM_STOP, thread="Plan A"), "Should I stop Plan A?", known, [], []),
+            (act(Kind.THREAD_STATUS, thread=title, status="finished"), f"{short} is finished.", known, [], []),
+            (act(Kind.CONFIRM_STOP, thread=title), f"Should I stop {short}?", [*known, short], [],
+             [f"unlisted title: {short}"]),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f'Should I tell {title}, "Menu"?', known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f"Should I send ‘Menu’ to {title}?", known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message="Menu"), f"Should I tell {title} to Menu?", known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message=short), f'Should I tell {short}, "{short}"?',
+             known, [], []),
+            (act(Kind.CONFIRM_TELL, thread=title, message=title), f'Should I send "{title}"?',
+             known, [f"confirm_tell thread missing: {title}"], []),
+            (act(Kind.CONFIRM_TELL, on_call=True, message="Menu"), 'Should I send "Menu" to this thread?',
+             known, [], []),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(check(line, [chosen]), form_problems)
+                self.assertEqual(check_names(line, (chosen,), names, other_names=[title, short]), name_problems)
+
+    def test_verbatim_message_span_accepts_straight_or_curly_quotes(self):
+        title = "Polish the Main Menu"
+        project = "Polish Main Menu"
+        known = [title, "Polish a Main Menu"]
+        for stored, spoken in (
+            (f"don't check {project}", f"don’t check {project}"),
+            (f'check "{project}"', f"check “{project}”"),
+            (f"check ‘{project}’", f"check '{project}'"),
+        ):
+            with self.subTest(stored=stored, spoken=spoken):
+                tell = act(Kind.CONFIRM_TELL, thread=title, message=stored)
+                line = f'Should I tell {title}, "{spoken}"?'
+                self.assertEqual(check_names(line, (tell,), known, other_names=[project]), [])
+                self.assertEqual(check(line, [tell]), [])
+
+    def test_a_thread_title_said_without_an_article_keeps_its_own_punctuation(self):
+        status = act(Kind.THREAD_STATUS, thread="Can the Menu Load?", status="finished")
+        self.assertEqual(check("Can Menu Load? is finished.", [status]), [])
+        self.assertIn("unrequested question", check("Can Menu Load? is finished?", [status]))
+
+    def test_a_quoted_thread_title_is_rejected_even_without_its_articles(self):
+        stop = act(Kind.CONFIRM_STOP, thread="Polish the Main Menu")
+        for line in ('Should I stop "Polish Main Menu"?', 'Should I stop “Polish, a Main Menu”?',
+                     'Should I stop "the Polish Main Menu"?'):
+            with self.subTest(line=line):
+                self.assertIn("quotes around a name", check(line, [stop]))
+        self.assertEqual(check('Should I stop Polish Main Menu after it says "done"?', [stop]), [])
+
+    def test_quotes_in_the_stored_title_are_not_added_quotes(self):
+        title = "The “Save As”"
+        stop = act(Kind.CONFIRM_STOP, thread=title)
+        self.assertEqual(check(f"Should I stop {title}?", [stop]), [])
+        self.assertIn("quotes around a name", check('Should I stop “Save As”?', [stop]))
+        self.assertIn("quotes around a name", check(f'Should I stop "{title}"?', [stop]))
+
+    def test_title_spans_survive_unicode_lowercase_expansion(self):
+        status = act(Kind.THREAD_STATUS, thread="Can the İstanbul Menu Load?", status="finished")
+        for title in ("Can the İstanbul Menu Load?", "Can İstanbul Menu Load?"):
+            with self.subTest(title=title):
+                self.assertEqual(check(f"{title} is finished.", [status]), [])
+                self.assertIn("unrequested question", check(f"{title} is finished?", [status]))
+
+    def test_a_trailing_article_shaped_thread_label_cannot_be_dropped(self):
+        stop = act(Kind.CONFIRM_STOP, thread="Plan A")
+        for line in ("Should I stop the plan?", "Should I stop Plan B?"):
+            with self.subTest(line=line):
+                self.assertIn("confirm_stop thread missing: Plan A", check(line, [stop]))
+        self.assertEqual(check("Should I stop Plan A?", [stop]), [])
+        with_article = act(Kind.CONFIRM_STOP, thread="Try the Plan A")
+        self.assertEqual(check("Should I stop Try Plan A?", [with_article]), [])
+
     def test_a_name_said_whole_is_not_judged_on_its_own_punctuation(self):
         said = act(Kind.NEEDS_THE_APP, thread=CLIPPED, decision="approve")
         line = ("I can't tell what So, uh, I want to get some work going on. Uhm, a small project, a tool that con... "

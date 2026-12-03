@@ -944,7 +944,7 @@ class Speech:
         return tuple(filled), read
 
     def render(self, acts: Iterable[Act], turns: Iterable[dict] = (), problems: Iterable[str] = (),
-               refused: Iterable[str] = (), attempt: int = 0, *, known_names=frozenset(),
+               refused: Iterable[str] = (), attempt: int = 0, *, known_names=frozenset(), project_names=frozenset(),
                reread: Iterable[str] = ()) -> Rendered:
         """One wording of `acts`, fixed where possible, otherwise from the writer and then the text model.
         `reread` holds the refused wordings the decider has already read again for this line, in `normalise` form:
@@ -961,7 +961,7 @@ class Speech:
             again = words in refused_words and words not in read
             if again:
                 read.add(words)
-            return self.accept(acts, text, worded_by, raw, known_names=known_names, again=again)
+            return self.accept(acts, text, worded_by, raw, known_names=known_names, project_names=project_names, again=again)
 
         if line := _fixed_line(acts):
             return replace(checked(line, "fixed"), read=tuple(read))
@@ -995,7 +995,7 @@ class Speech:
         return local_messages if self.lane is not None and isinstance(self.lane.client, LocalText) else render_messages
 
     def accept(self, acts: Iterable[Act], text: str, worded_by: str, raw: str | None = None, *,
-               known_names=frozenset(), again: bool = False) -> Rendered:
+               known_names=frozenset(), project_names=frozenset(), again: bool = False) -> Rendered:
         """Mint a line only after its text passes both the code and semantic checks. `again` is a wording that was
         refused before: the code check says the same as it did, and it passes the decider only on two new readings
         that both pass, since overturning a refusal takes more evidence than making it."""
@@ -1006,7 +1006,7 @@ class Speech:
             if text != fixed:
                 found.append("not the fixed no-pending wording")
         else:
-            found += check_names(text, acts, EXAMPLE_NAMES | known_names)
+            found += check_names(text, acts, known_names, other_names=EXAMPLE_NAMES | project_names)
         if found:
             return Rendered(None, found, raw)
         if self.decider is None:
