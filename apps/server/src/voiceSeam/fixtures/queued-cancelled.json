@@ -565,6 +565,7 @@
               "canRollbackThread": true,
               "canForkThread": true,
               "canForkFromTurn": true,
+              "canForkWhileSourceRunning": true,
               "canForkFromSubagentThread": true,
               "exposesNativeThreadId": true
             },
@@ -573,6 +574,7 @@
               "emitsTurnStarted": true,
               "emitsTurnCompleted": true,
               "supportsInterrupt": true,
+              "supportsNativeResume": true,
               "supportsActiveSteering": true,
               "activeSteeringDuringCompaction": true,
               "supportsSteeringByInterruptRestart": true,
@@ -683,6 +685,7 @@
               "canRollbackThread": true,
               "canForkThread": true,
               "canForkFromTurn": true,
+              "canForkWhileSourceRunning": true,
               "canForkFromSubagentThread": true,
               "exposesNativeThreadId": true
             },
@@ -691,6 +694,7 @@
               "emitsTurnStarted": true,
               "emitsTurnCompleted": true,
               "supportsInterrupt": true,
+              "supportsNativeResume": true,
               "supportsActiveSteering": true,
               "activeSteeringDuringCompaction": true,
               "supportsSteeringByInterruptRestart": true,
@@ -864,7 +868,11 @@
           "reason": "initial",
           "status": "running",
           "startedAt": "1970-01-01T00:00:00.004Z",
-          "completedAt": null
+          "completedAt": null,
+          "startedModes": {
+            "runtimeMode": "full-access",
+            "interactionMode": "default"
+          }
         }
       }
     },
@@ -904,6 +912,248 @@
       "event": {
         "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:110eed0e-70f9-4e05-98b5-f71cdc6279a2",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+        "driver": "codex",
+        "providerInstanceId": "codex",
+        "occurredAt": "1970-01-01T00:00:00.004Z",
+        "type": "provider-session.updated",
+        "payload": {
+          "id": "provider-session:provider-instance:codex:shared",
+          "driver": "codex",
+          "providerInstanceId": "codex",
+          "status": "ready",
+          "cwd": "/workspace/voice-fixtures",
+          "model": "gpt-6-luna",
+          "capabilities": {
+            "sessions": {
+              "supportsMultipleProviderThreadsPerSession": true,
+              "supportsModelSwitchInSession": true,
+              "supportsProviderSwitchingViaHandoff": true,
+              "supportsRuntimeModeSwitchInSession": true,
+              "pendingRequestsSurviveRestart": false
+            },
+            "threads": {
+              "canCreateEmptyThread": true,
+              "canReadThreadSnapshot": true,
+              "canRollbackThread": true,
+              "canForkThread": true,
+              "canForkFromTurn": true,
+              "canForkWhileSourceRunning": true,
+              "canForkFromSubagentThread": true,
+              "exposesNativeThreadId": true
+            },
+            "turns": {
+              "exposesNativeTurnId": true,
+              "emitsTurnStarted": true,
+              "emitsTurnCompleted": true,
+              "supportsInterrupt": true,
+              "supportsNativeResume": true,
+              "supportsActiveSteering": true,
+              "activeSteeringDuringCompaction": true,
+              "supportsSteeringByInterruptRestart": true,
+              "supportsQueuedMessages": true,
+              "terminalStatusQuality": "strong"
+            },
+            "streaming": {
+              "streamsAssistantText": true,
+              "streamsReasoning": true,
+              "streamsToolOutput": true,
+              "streamsPlanText": true,
+              "emitsMessageCompleted": true
+            },
+            "tools": {
+              "exposesToolItemIds": true,
+              "emitsToolStarted": true,
+              "emitsToolCompleted": true,
+              "emitsToolOutput": true,
+              "supportsMcpTools": true,
+              "supportsDynamicToolCallbacks": true
+            },
+            "approvals": {
+              "supportsCommandApproval": true,
+              "supportsFileReadApproval": true,
+              "supportsFileChangeApproval": true,
+              "supportsApplyPatchApproval": true,
+              "approvalsHaveNativeRequestIds": true,
+              "approvalCallbacksAreLiveOnly": true,
+              "approvalsCanOriginateFromSubagents": true
+            },
+            "planning": {
+              "emitsPlanUpdated": true,
+              "emitsTodoList": true,
+              "emitsProposedPlan": true,
+              "supportsStructuredQuestions": true,
+              "planDeltasHaveItemIds": true
+            },
+            "subagents": {
+              "supportsSubagents": true,
+              "exposesSubagentThreadIds": true,
+              "emitsSubagentLifecycle": true,
+              "canWaitForSubagents": true,
+              "canCloseSubagents": true,
+              "canForkSubagentThread": true
+            },
+            "context": {
+              "acceptsSystemContext": true,
+              "acceptsDeveloperContext": true,
+              "acceptsSyntheticUserContext": true,
+              "canGenerateSummaries": true,
+              "canConsumeHandoffSummaries": true,
+              "supportsDeltaHandoff": true,
+              "supportsFullThreadHandoff": true,
+              "maxRecommendedHandoffChars": null
+            },
+            "checkpointing": {
+              "appCanCheckpointFilesystem": true,
+              "supportsNestedCheckpointScopes": true,
+              "providerCanRollbackConversation": true,
+              "providerRollbackReturnsSnapshot": true,
+              "providerCanReadConversationSnapshot": true
+            },
+            "identity": {
+              "nativeThreadIds": "strong",
+              "nativeTurnIds": "strong",
+              "nativeItemIds": "strong",
+              "nativeRequestIds": "strong"
+            },
+            "runtimePolicy": {
+              "enforcement": "native"
+            }
+          },
+          "extensionStatuses": [],
+          "startupPhase": "mcp",
+          "startupPhaseThreadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+          "createdAt": "1970-01-01T00:00:00.003Z",
+          "updatedAt": "1970-01-01T00:00:00.004Z",
+          "lastError": null
+        }
+      }
+    },
+    {
+      "sequence": 25,
+      "commandId": null,
+      "event": {
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:c706cd23-e77a-4599-8583-393d3f7490c2",
+        "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
+        "driver": "codex",
+        "providerInstanceId": "codex",
+        "occurredAt": "1970-01-01T00:00:00.004Z",
+        "type": "provider-session.updated",
+        "payload": {
+          "id": "provider-session:provider-instance:codex:shared",
+          "driver": "codex",
+          "providerInstanceId": "codex",
+          "status": "ready",
+          "cwd": "/workspace/voice-fixtures",
+          "model": "gpt-6-luna",
+          "capabilities": {
+            "sessions": {
+              "supportsMultipleProviderThreadsPerSession": true,
+              "supportsModelSwitchInSession": true,
+              "supportsProviderSwitchingViaHandoff": true,
+              "supportsRuntimeModeSwitchInSession": true,
+              "pendingRequestsSurviveRestart": false
+            },
+            "threads": {
+              "canCreateEmptyThread": true,
+              "canReadThreadSnapshot": true,
+              "canRollbackThread": true,
+              "canForkThread": true,
+              "canForkFromTurn": true,
+              "canForkWhileSourceRunning": true,
+              "canForkFromSubagentThread": true,
+              "exposesNativeThreadId": true
+            },
+            "turns": {
+              "exposesNativeTurnId": true,
+              "emitsTurnStarted": true,
+              "emitsTurnCompleted": true,
+              "supportsInterrupt": true,
+              "supportsNativeResume": true,
+              "supportsActiveSteering": true,
+              "activeSteeringDuringCompaction": true,
+              "supportsSteeringByInterruptRestart": true,
+              "supportsQueuedMessages": true,
+              "terminalStatusQuality": "strong"
+            },
+            "streaming": {
+              "streamsAssistantText": true,
+              "streamsReasoning": true,
+              "streamsToolOutput": true,
+              "streamsPlanText": true,
+              "emitsMessageCompleted": true
+            },
+            "tools": {
+              "exposesToolItemIds": true,
+              "emitsToolStarted": true,
+              "emitsToolCompleted": true,
+              "emitsToolOutput": true,
+              "supportsMcpTools": true,
+              "supportsDynamicToolCallbacks": true
+            },
+            "approvals": {
+              "supportsCommandApproval": true,
+              "supportsFileReadApproval": true,
+              "supportsFileChangeApproval": true,
+              "supportsApplyPatchApproval": true,
+              "approvalsHaveNativeRequestIds": true,
+              "approvalCallbacksAreLiveOnly": true,
+              "approvalsCanOriginateFromSubagents": true
+            },
+            "planning": {
+              "emitsPlanUpdated": true,
+              "emitsTodoList": true,
+              "emitsProposedPlan": true,
+              "supportsStructuredQuestions": true,
+              "planDeltasHaveItemIds": true
+            },
+            "subagents": {
+              "supportsSubagents": true,
+              "exposesSubagentThreadIds": true,
+              "emitsSubagentLifecycle": true,
+              "canWaitForSubagents": true,
+              "canCloseSubagents": true,
+              "canForkSubagentThread": true
+            },
+            "context": {
+              "acceptsSystemContext": true,
+              "acceptsDeveloperContext": true,
+              "acceptsSyntheticUserContext": true,
+              "canGenerateSummaries": true,
+              "canConsumeHandoffSummaries": true,
+              "supportsDeltaHandoff": true,
+              "supportsFullThreadHandoff": true,
+              "maxRecommendedHandoffChars": null
+            },
+            "checkpointing": {
+              "appCanCheckpointFilesystem": true,
+              "supportsNestedCheckpointScopes": true,
+              "providerCanRollbackConversation": true,
+              "providerRollbackReturnsSnapshot": true,
+              "providerCanReadConversationSnapshot": true
+            },
+            "identity": {
+              "nativeThreadIds": "strong",
+              "nativeTurnIds": "strong",
+              "nativeItemIds": "strong",
+              "nativeRequestIds": "strong"
+            },
+            "runtimePolicy": {
+              "enforcement": "native"
+            }
+          },
+          "extensionStatuses": [],
+          "createdAt": "1970-01-01T00:00:00.003Z",
+          "updatedAt": "1970-01-01T00:00:00.004Z",
+          "lastError": null
+        }
+      }
+    },
+    {
+      "sequence": 26,
+      "commandId": null,
+      "event": {
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:b6230d0f-7c18-4f5c-aad0-6ace63bbf897",
+        "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
         "driver": "codex",
@@ -922,16 +1172,16 @@
           },
           "ordinal": 1,
           "status": "running",
-          "startedAt": "2026-11-17T19:23:45.686Z",
+          "startedAt": "2026-12-03T06:16:55.156Z",
           "completedAt": null
         }
       }
     },
     {
-      "sequence": 25,
+      "sequence": 27,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:c706cd23-e77a-4599-8583-393d3f7490c2",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:d2e582e1-617c-4c2f-9eb0-24ce2c5ebc9e",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:provider:codex:native-item:msg_0e736caa8e522655016ab5bdc6199487d097782bddce2cbb65",
@@ -963,10 +1213,10 @@
       }
     },
     {
-      "sequence": 26,
+      "sequence": 28,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:b6230d0f-7c18-4f5c-aad0-6ace63bbf897",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:bfe022cb-a480-4387-a40c-911017e18388",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:provider:codex:native-item:msg_0e736caa8e522655016ab5bdc6199487d097782bddce2cbb65",
@@ -991,10 +1241,10 @@
       }
     },
     {
-      "sequence": 27,
+      "sequence": 29,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:d2e582e1-617c-4c2f-9eb0-24ce2c5ebc9e",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:45aabfbe-9d28-4faa-9cb6-f838414eda38",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:provider:codex:native-item:msg_0e736caa8e522655016ab5bdc6199487d097782bddce2cbb65",
@@ -1030,10 +1280,10 @@
       }
     },
     {
-      "sequence": 28,
+      "sequence": 30,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:bfe022cb-a480-4387-a40c-911017e18388",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:b93128f7-9ed1-48f9-8694-bd1833f13cce",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1053,7 +1303,7 @@
           },
           "ordinal": 1,
           "status": "running",
-          "startedAt": "2026-11-17T19:23:45.686Z",
+          "startedAt": "2026-12-03T06:16:55.156Z",
           "completedAt": null,
           "tokenUsage": {
             "usedTokens": 21426,
@@ -1068,10 +1318,10 @@
       }
     },
     {
-      "sequence": 29,
+      "sequence": 31,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:45aabfbe-9d28-4faa-9cb6-f838414eda38",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:provider-session:provider-session%3Aprovider-instance%3Acodex%3Ashared:987ce235-3bb2-4e54-ac94-197e4a733889",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1091,7 +1341,7 @@
           },
           "ordinal": 1,
           "status": "completed",
-          "startedAt": "2026-11-17T19:23:45.686Z",
+          "startedAt": "2026-12-03T06:16:55.156Z",
           "completedAt": "2026-09-25T00:18:14.000Z",
           "turnTokenUsage": {
             "usageScope": "main_agent",
@@ -1109,10 +1359,10 @@
       }
     },
     {
-      "sequence": 30,
+      "sequence": 32,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:5c0d54f6-b546-4f37-8dc7-d8295fa2d999",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:11e2f6e1-035e-4d31-b2e6-055db3fbc171",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1131,15 +1381,19 @@
           "reason": "initial",
           "status": "completed",
           "startedAt": "1970-01-01T00:00:00.004Z",
-          "completedAt": "1970-01-01T00:00:00.004Z"
+          "completedAt": "1970-01-01T00:00:00.004Z",
+          "startedModes": {
+            "runtimeMode": "full-access",
+            "interactionMode": "default"
+          }
         }
       }
     },
     {
-      "sequence": 31,
+      "sequence": 33,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:b93128f7-9ed1-48f9-8694-bd1833f13cce",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:21d01f76-b180-40f9-a076-6a385d05b519",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1159,21 +1413,21 @@
           "userMessageId": "message:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
           "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
           "activeAttemptId": "run-attempt:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:attempt:1",
-          "status": "waiting",
+          "status": "completed",
           "queuePosition": null,
           "requestedAt": "1970-01-01T00:00:00.001Z",
           "startedAt": "1970-01-01T00:00:00.004Z",
-          "completedAt": null,
+          "completedAt": "1970-01-01T00:00:00.004Z",
           "checkpointId": null,
           "contextHandoffId": null
         }
       }
     },
     {
-      "sequence": 32,
+      "sequence": 34,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:987ce235-3bb2-4e54-ac94-197e4a733889",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:5c0d54f6-b546-4f37-8dc7-d8295fa2d999",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1187,7 +1441,7 @@
           "parentNodeId": null,
           "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
           "kind": "root_turn",
-          "status": "waiting",
+          "status": "completed",
           "countsForRun": true,
           "providerThreadId": "provider-thread:provider:codex:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
           "providerTurnId": null,
@@ -1195,15 +1449,15 @@
           "runtimeRequestId": null,
           "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
           "startedAt": "1970-01-01T00:00:00.004Z",
-          "completedAt": null
+          "completedAt": "1970-01-01T00:00:00.004Z"
         }
       }
     },
     {
-      "sequence": 33,
+      "sequence": 35,
       "commandId": null,
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:21d01f76-b180-40f9-a076-6a385d05b519",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:26c6c88f-c7db-42d9-9760-efac21ca6b88",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "providerInstanceId": "codex",
         "occurredAt": "1970-01-01T00:00:00.004Z",
@@ -1236,10 +1490,10 @@
       }
     },
     {
-      "sequence": 34,
+      "sequence": 36,
       "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:26c6c88f-c7db-42d9-9760-efac21ca6b88",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:d25dd6ec-4818-48ff-801a-062d5ce8afff",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
         "driver": "codex",
@@ -1263,10 +1517,10 @@
       }
     },
     {
-      "sequence": 35,
+      "sequence": 37,
       "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:11e2f6e1-035e-4d31-b2e6-055db3fbc171",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:e5cdcd6b-ba70-4e32-ad1e-79bcfaaa3b0a",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1291,10 +1545,10 @@
       }
     },
     {
-      "sequence": 36,
+      "sequence": 38,
       "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:d25dd6ec-4818-48ff-801a-062d5ce8afff",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:d532cb45-a5b3-42a0-aecc-cb632d084e61",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1325,10 +1579,10 @@
       }
     },
     {
-      "sequence": 37,
+      "sequence": 39,
       "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
       "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:e5cdcd6b-ba70-4e32-ad1e-79bcfaaa3b0a",
+        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:179798cc-6c75-43a1-aaa0-1f6723c43873",
         "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
         "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
         "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
@@ -1355,36 +1609,6 @@
           "completedAt": "1970-01-01T00:00:00.004Z",
           "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aname%3Aroot:name:1",
           "contextHandoffId": null
-        }
-      }
-    },
-    {
-      "sequence": 38,
-      "commandId": "command:effect:checkpoint.capture:run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
-      "event": {
-        "id": "event:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:command:command%3Aeffect%3Acheckpoint.capture%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:d532cb45-a5b3-42a0-aecc-cb632d084e61",
-        "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
-        "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
-        "nodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
-        "providerInstanceId": "codex",
-        "occurredAt": "1970-01-01T00:00:00.004Z",
-        "type": "node.updated",
-        "payload": {
-          "id": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
-          "threadId": "thread:fixture:queued_cancelled_while_active:project:project%3Afixture%3Aqueued_cancelled_while_active%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7",
-          "runId": "run:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:ordinal:1",
-          "parentNodeId": null,
-          "rootNodeId": "node:run:run%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1:root",
-          "kind": "root_turn",
-          "status": "completed",
-          "countsForRun": true,
-          "providerThreadId": "provider-thread:provider:codex:native-thread:pending%3Arun%3Athread%3Athread%253Afixture%253Aqueued_cancelled_while_active%253Aproject%253Aproject%25253Afixture%25253Aqueued_cancelled_while_active%25253Af2604e9d-55b7-45de-a716-838867faae7e%253A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7%3Aordinal%3A1",
-          "providerTurnId": null,
-          "nativeItemRef": null,
-          "runtimeRequestId": null,
-          "checkpointScopeId": "checkpoint-scope:thread:thread%3Afixture%3Aqueued_cancelled_while_active%3Aproject%3Aproject%253Afixture%253Aqueued_cancelled_while_active%253Af2604e9d-55b7-45de-a716-838867faae7e%3A0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7:name:root",
-          "startedAt": "1970-01-01T00:00:00.004Z",
-          "completedAt": "1970-01-01T00:00:00.004Z"
         }
       }
     }
