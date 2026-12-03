@@ -143,11 +143,12 @@ class Check(unittest.TestCase):
         empty_body = claim_request("Want me to create it?", {}, [], action_scope=scope)
         self.assertEqual(set(empty_body["questions"]), {"makes_claim"})
 
-    def test_noop_stops_are_excluded_while_delivered_actions_whose_run_failed_remain(self):
+    def test_noop_and_undelivered_actions_are_excluded_while_failed_runs_remain(self):
         body = claim_request("I stopped it for you.", {
             "thread": "x",
             "the_assistant_did": [
                 {"did": "stop", "text": "Stop it.", "outcome": "nothing_running"},
+                {"did": "tell", "text": "Send this.", "outcome": "not_done"},
             ],
         })
         self.assertEqual(body["state"]["facts"]["assistant_actions_done"], ["none"])
@@ -156,6 +157,7 @@ class Check(unittest.TestCase):
             "thread": "x",
             "the_assistant_did": [
                 {"did": "stop", "text": "Stop it.", "outcome": "nothing_running"},
+                {"did": "tell", "text": "Send this.", "outcome": "not_done"},
                 {"did": "start", "text": "Fix tests.", "outcome": "failed"},
             ],
         })

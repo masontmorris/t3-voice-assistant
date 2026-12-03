@@ -740,9 +740,17 @@ class T3Tasks:
         so and list what the voice did, so a reply that claims a start, a send or an approval is still checked; the thread
         id is then None. None when the thread in view cannot be read. Off the lock: the read is a seam call."""
         def _did_entry(task) -> dict:
-            stop_kind = (task.link.stop or {}).get("kind") if task.kind.value == "stop" else None
-            outcome = "nothing_running" if stop_kind == "nothing_running" else task.status.value
-            return {"did": task.kind.value, "text": task.instruction, "outcome": outcome}
+            kind = task.kind.value
+            if kind == "stop" and (task.link.stop or {}).get("kind") == "nothing_running":
+                outcome = "nothing_running"
+            elif task.status.value == "failed" and (
+                kind in ("stop", "respond", "answer")
+                or (kind in ("start", "tell") and not task.announced and task.link.run_id is None)
+            ):
+                outcome = "not_done"
+            else:
+                outcome = task.status.value
+            return {"did": kind, "text": task.instruction, "outcome": outcome}
 
         with self.lock:
             thread_id = self.spoken_id
