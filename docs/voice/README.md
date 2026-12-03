@@ -5,8 +5,8 @@ This fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code) explores a 
 ## Branches
 
 - `main` mirrors upstream and gets no voice commits.
-- `voice/main` is the voice integration branch.
-- Each feature lands on its own `voice/*` branch through a PR into `voice/main`.
+- `voice/app-call` is the active branch for the T3 app call and its release work. Open app-call PRs against it, not `main`.
+- Picking up work as a coding agent? Start with the [app-call handoff](HANDOFF.md).
 
 ## Layout
 
@@ -49,7 +49,7 @@ Run the whole-call gate before merging any change to `voice/live`, `voice/protot
 the decider key, so CI cannot run it. Run it under the lease:
 
 ```
-python gpu_lease.py run --holder <name> --purpose "whole-call gate" --max-minutes 30 -- python -m voice.live.scenarios gate
+python "$HOME/.gpu/gpu_lease.py" run --holder <name> --purpose "whole-call gate" --max-minutes 30 -- python -m voice.live.scenarios gate
 ```
 
 It starts a sandbox T3 of its own (a copy of a template home, so no thread outlives a run) and the live server on it,
