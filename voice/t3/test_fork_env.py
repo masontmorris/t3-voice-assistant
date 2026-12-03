@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -166,6 +167,47 @@ class OwnershipTest(unittest.TestCase):
                 mock.patch.object(fork_env, "pid_alive", return_value=True),
             ):
                 self.assertEqual(fork_env.environment_up(paths), 1234)
+
+
+class PosixKillTest(unittest.TestCase):
+    def test_stops_the_recorded_process_and_its_descendants_only(self):
+        processes = subprocess.CompletedProcess([], 0, "12 1\n13 12\n14 13\n15 1\n")
+        with (
+            mock.patch.object(fork_env.subprocess, "run", return_value=processes),
+            mock.patch.object(fork_env.os, "kill", side_effect=[None, ProcessLookupError(), None]) as kill,
+            mock.patch.object(fork_env, "pid_alive", return_value=False) as alive,
+        ):
+            self.assertEqual(fork_env.kill_posix_tree(12).returncode, 0)
+        self.assertEqual(kill.call_args_list, [mock.call(pid, signal.SIGTERM) for pid in (12, 13, 14)])
+        self.assertEqual(alive.call_args_list, [mock.call(12), mock.call(14)])
+
+    def test_stop_fails_when_a_descendant_does_not_exit(self):
+        processes = subprocess.CompletedProcess([], 0, "12 1\n13 12\n")
+        with (
+            mock.patch.object(fork_env.subprocess, "run", return_value=processes),
+            mock.patch.object(fork_env.os, "kill"),
+            mock.patch.object(fork_env, "pid_alive", side_effect=lambda pid: pid == 13),
+            mock.patch.object(fork_env, "DOWN_TIMEOUT_S", 0),
+        ):
+            self.assertEqual(fork_env.kill_posix_tree(12).returncode, 1)
+
+    def test_does_not_signal_anything_when_it_cannot_list_the_processes(self):
+        processes = subprocess.CompletedProcess([], 1, "", "ps failed")
+        with (
+            mock.patch.object(fork_env.subprocess, "run", return_value=processes),
+            mock.patch.object(fork_env.os, "kill") as kill,
+        ):
+            self.assertEqual(fork_env.kill_posix_tree(12).returncode, 1)
+        kill.assert_not_called()
+
+    def test_a_zombie_does_not_keep_the_environment_alive(self):
+        status = subprocess.CompletedProcess([], 0, "Z\n")
+        with (
+            mock.patch.object(fork_env.os, "name", "posix"),
+            mock.patch.object(fork_env.os, "kill"),
+            mock.patch.object(fork_env.subprocess, "run", return_value=status),
+        ):
+            self.assertFalse(fork_env.pid_alive(12))
 
 
 class DownKillTest(unittest.TestCase):
