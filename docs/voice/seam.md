@@ -37,6 +37,12 @@ Every file this fork changes outside `voice/` and `docs/voice/` belongs in the t
 | apps/server/src/ws.ts                                                | app call card: only the owner's subscription receives call events                                |
 | apps/server/src/ws.test.ts                                           | app call card: test for the owner-only call events                                               |
 | apps/web/src/voiceCall/                                              | app call: new files only, the browser's call to the voice server                                 |
+| apps/web/src/components/AppRouteModal.tsx                            | app call: the call indicator inside route modals                                                 |
+| apps/web/src/components/AppRouteModal.browser.test.tsx               | app call: browser tests for the call indicator in Settings                                       |
+| apps/web/src/components/chat/GlobalVoiceCallIndicator.tsx            | app call: new file, the call indicator on every screen                                           |
+| apps/web/src/components/chat/VoiceCallControls.tsx                   | app call: new file, the call's labels and actions                                                |
+| apps/web/src/routes/__root.tsx                                       | app call: the call indicator on the welcome screen                                               |
+| apps/web/src/routes/_chat.tsx                                        | app call: the call indicator on chat routes without a composer                                   |
 | apps/web/src/components/ChatView.tsx                                 | app call: mounts the call strip and the call shortcut                                            |
 | apps/web/src/components/CommandPalette.tsx                           | app call: start or end a call from the palette                                                   |
 | apps/web/src/components/chat/ChatComposer.tsx                        | app call: the call button beside the microphone                                                  |
