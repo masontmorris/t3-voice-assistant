@@ -254,6 +254,7 @@ def reply_summary(session, mark, since, rate):
     return {
         "text": "".join(e.get("delta", "") for e in events if e["type"] == "response.output_text.delta"),
         "status": response.get("status") or done.get("error", {}).get("type"),
+        **({"generation_failed": True} if done["type"] == "error" or response.get("status") == "failed" else {}),
         "status_reason": (response.get("status_details") or {}).get("reason"),
         "function_calls": [o for o in response.get("output", []) if o.get("type") == "function_call"],
         "first_audio_after_s": audio_events[0]["_t"] - since if audio_events else None,
