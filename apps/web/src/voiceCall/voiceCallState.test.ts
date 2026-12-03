@@ -83,6 +83,19 @@ it("surfaces a failed turn without ending the call", () => {
   );
 });
 
+it("stays listening when the endpoint ends an already failed turn", () => {
+  const frames = [
+    '{"type":"ready"}',
+    '{"type":"turn_start","turn":1}',
+    '{"type":"turn_done","turn":1,"error":"turn_failed"}',
+    '{"type":"turn_end","turn":1}',
+  ];
+  expect(play(frames).call).toMatchObject({ phase: "listening", turnFailure: "turn_failed" });
+  expect(
+    play([...frames, '{"type":"turn_start","turn":2}', '{"type":"turn_end","turn":2}']).call,
+  ).toMatchObject({ phase: "thinking", turnFailure: null });
+});
+
 it("ignores frames it does not know and freezes once the call has ended", () => {
   const { call } = play(['{"type":"pong","t":1}', "not json", '{"type":"say","turn":1}']);
   expect(call).toEqual(start);

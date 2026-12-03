@@ -56,7 +56,7 @@ export function applyVoiceCallEvent(call: VoiceCall, event: VoiceCallEvent): Voi
     case "turn_start":
       return { ...call, phase: "listening", turnFailure: null };
     case "turn_end":
-      return { ...call, phase: "thinking" };
+      return call.turnFailure === null ? { ...call, phase: "thinking" } : call;
     case "reply_start":
       return { ...call, phase: "speaking" };
     case "drained":
