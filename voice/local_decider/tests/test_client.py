@@ -2,8 +2,19 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from unittest.mock import patch
 
+from voice.llama_server import llama_server_path
 from voice.local_decider.client import D1Client, from_systemone, to_systemone
+
+
+class LlamaServerPath(unittest.TestCase):
+    def test_the_exe_suffix_is_used_only_on_windows(self):
+        home = Path("voice home")
+        for platform, name in (("win32", "llama-server.exe"), ("linux", "llama-server"), ("darwin", "llama-server")):
+            with self.subTest(platform=platform), patch("voice.llama_server.sys.platform", platform):
+                self.assertEqual(llama_server_path(home), home / "llamacpp" / "bin" / name)
 
 
 class Adapter(unittest.TestCase):
