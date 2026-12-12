@@ -36,14 +36,13 @@ import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import { DEV_REPLAY_INSTANCE_ID } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import { VOICE_OPERATIONS, type VoiceSeamConfig } from "./ceiling.ts";
+import { DEV_REPLAY_INSTANCE_ID } from "./testFixtures.ts";
 import { voiceCommandId } from "./launch.ts";
 import * as VoiceSeam from "./VoiceSeam.ts";
 
@@ -105,7 +104,7 @@ export class Launched extends Context.Service<
   Ref.Ref<ReadonlyArray<ThreadLaunch.ThreadLaunchInput>>
 >()("t3/voiceSeam/testWriteLayer/Launched") {}
 
-/** Each worktree restore a send ran, and a step a test runs inside the next ones. */
+/** Each send that reached sendToThread, where a worktree restore runs, and a step a test runs inside the next ones. */
 export class Restores extends Context.Service<
   Restores,
   {
@@ -120,13 +119,9 @@ export class BeforeInterrupt extends Context.Service<
   Ref.Ref<Effect.Effect<void>>
 >()("t3/voiceSeam/testWriteLayer/BeforeInterrupt") {}
 
-const layerDatabase = Sqlite.layerMemory;
-const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
-  { name: "voice-writes" },
-  ProviderAdapterRegistry.layerFromAdapters([replayAdapter]),
-  { databaseLayer: layerDatabase, runEffectWorker: false },
-);
-const layerSettings = ServerSettings.layerTest({
+const layerDatabase = Layer.merge(Sqlite.layerMemory, NodeCrypto.layer);
+// The harness builds its own settings, so the seam's layers and the orchestrator must share these.
+const replaySettings = {
   // As the dev server seeds it. An instance missing here reads as disabled.
   providerInstances: {
     [DEV_REPLAY_INSTANCE_ID]: {
@@ -137,28 +132,19 @@ const layerSettings = ServerSettings.layerTest({
   },
   // The "request" a voice launch inherits. The ceiling must lower it.
   defaultRuntimeMode: "full-access",
-});
+} as const;
+const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  { name: "voice-writes" },
+  ProviderAdapterRegistry.layerFromAdapters([replayAdapter]),
+  { databaseLayer: layerDatabase, runEffectWorker: false, settings: replaySettings },
+);
+const layerSettings = ServerSettings.layerTest(replaySettings);
 const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
 const layerRestores = Layer.effect(
   Restores,
   Effect.all({
     threadIds: Ref.make<ReadonlyArray<ThreadId>>([]),
     during: Ref.make<Effect.Effect<void>>(Effect.void),
-  }),
-);
-const layerCountedRestore = Layer.effect(
-  ThreadWorktreeRestore,
-  Effect.gen(function* () {
-    const restores = yield* Restores;
-    return {
-      restore: Effect.fn("test.ThreadWorktreeRestore.restore")(function* (thread) {
-        yield* Ref.update(restores.threadIds, (ids) => [...ids, thread.id]);
-        yield* Effect.flatten(Ref.get(restores.during));
-      }),
-      takeRecreated: Effect.fn("test.ThreadWorktreeRestore.takeRecreated")(function () {
-        return Effect.undefined;
-      }),
-    };
   }),
 );
 const layerNoLegacyImports = Layer.succeed(
@@ -174,13 +160,7 @@ const layerNoLegacyImports = Layer.succeed(
 );
 const layerThreads = ThreadManagement.layerWithLegacyImporter.pipe(
   Layer.provide(
-    Layer.mergeAll(
-      layerOrchestrator,
-      layerSettings,
-      layerReceipts,
-      layerNoLegacyImports,
-      layerCountedRestore,
-    ),
+    Layer.mergeAll(layerOrchestrator, layerSettings, layerReceipts, layerNoLegacyImports),
   ),
 );
 const layerHookedThreads = Layer.effect(
@@ -188,8 +168,16 @@ const layerHookedThreads = Layer.effect(
   Effect.gen(function* () {
     const real = yield* ThreadManagement.ThreadManagementService;
     const before = yield* BeforeInterrupt;
+    const restores = yield* Restores;
     return {
       ...real,
+      // The harness supplies its own worktree restore, which no layer here can replace, so a send
+      // counts as a restore where the real service would have run one, before it takes the lock.
+      sendToThread: (input) =>
+        Ref.update(restores.threadIds, (ids) => [...ids, input.threadId]).pipe(
+          Effect.andThen(Effect.flatten(Ref.get(restores.during))),
+          Effect.andThen(real.sendToThread(input)),
+        ),
       interruptThread: (input) =>
         Effect.flatten(Ref.getAndSet(before, Effect.void)).pipe(
           Effect.andThen(real.interruptThread(input)),

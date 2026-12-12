@@ -7,6 +7,7 @@ import {
   OrchestrationV2DomainEventJson,
   type OrchestrationV2StoredEvent,
   ProjectId,
+  ProviderInstanceId,
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -14,6 +15,9 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { distill } from "./events.ts";
+
+/** Upstream keeps the dev replay provider's id private, so the seam tests name it themselves. */
+export const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
 
 import approval from "./fixtures/approval.json" with { type: "json" };
 import failedRun from "./fixtures/failed-run.json" with { type: "json" };

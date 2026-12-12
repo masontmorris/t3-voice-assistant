@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -19,7 +20,7 @@ import { FIXTURES } from "./testFixtures.ts";
 
 const layer = EventSink.layer.pipe(
   Layer.provideMerge(Layer.merge(EventStore.layer, ProjectionStore.layer)),
-  Layer.provideMerge(Sqlite.layerMemory),
+  Layer.provideMerge(Layer.merge(Sqlite.layerMemory, NodeCrypto.layer)),
 );
 
 /** A message Mason writes in the thread one second after its first user message. */

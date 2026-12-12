@@ -1,6 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import type { OrchestrationV2StoredEvent } from "@t3tools/contracts";
+import type { OrchestrationV2StoredEvent, ProviderReplayTranscript } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import { materializeReplayTranscriptWorkspace } from "@t3tools/provider-testing/replayTranscript";
 import { ClaudeOrchestratorReplayHarness } from "../orchestration-v2/Adapters/ClaudeAdapterV2.testkit.ts";
@@ -77,6 +79,28 @@ const recordSubagentAfterRoot = Effect.gen(function* () {
   return rootThread(result.storedEvents);
 });
 
+/** The queued_turn recording names its thread after that scenario, so the replay expects the new title. */
+const renameRecordedThread =
+  (recordedScenario: string, scenario: string) =>
+  (transcript: ProviderReplayTranscript): ProviderReplayTranscript => ({
+    ...transcript,
+    entries: transcript.entries.map((entry) =>
+      entry.type === "expect_outbound" &&
+      Predicate.isObject(entry.frame) &&
+      entry.frame.method === "thread/name/set" &&
+      Predicate.isObject(entry.frame.params) &&
+      entry.frame.params.name === `Replay fixture: ${recordedScenario}`
+        ? {
+            ...entry,
+            frame: {
+              ...entry.frame,
+              params: { ...entry.frame.params, name: `Replay fixture: ${scenario}` },
+            },
+          }
+        : entry,
+    ),
+  });
+
 /** A follow-up queued behind a running turn and cancelled before it starts. */
 const recordQueuedCancelled = Effect.gen(function* () {
   const { fixture, provider } = variant("queued_cancelled_while_active", "codex");
@@ -86,6 +110,7 @@ const recordQueuedCancelled = Effect.gen(function* () {
     driver: provider,
     harness: CodexOrchestratorReplayHarness,
     materializeWorkspace: codexWorkspace,
+    transformTranscript: renameRecordedThread(provider.recordedScenario!, fixture.name),
   });
   return rootThread(result.storedEvents);
 });
@@ -100,5 +125,5 @@ it.effect.each([
     const recorded = yield* record;
     assert.deepStrictEqual(distillAll(recorded), distillAll(FIXTURES[name]));
     assert.deepStrictEqual(runStatuses(recorded), runStatuses(FIXTURES[name]));
-  }),
+  }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
 );

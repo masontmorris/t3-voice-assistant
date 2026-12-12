@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -35,7 +36,7 @@ import * as Watch from "./watch.ts";
 const layer = Layer.mergeAll(
   OrchestrationEventStore.layer,
   EventSink.layer.pipe(Layer.provideMerge(Layer.merge(EventStore.layer, ProjectionStore.layer))),
-).pipe(Layer.provideMerge(Sqlite.layerMemory));
+).pipe(Layer.provideMerge(Layer.merge(Sqlite.layerMemory, NodeCrypto.layer)));
 
 const PLAIN = FIXTURES.plainReply;
 const threadId = PLAIN[0]!.event.threadId;

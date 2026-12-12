@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { type OrchestrationV2DomainEvent, ThreadId } from "@t3tools/contracts";
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import * as Effect from "effect/Effect";
@@ -28,7 +29,7 @@ const stores = Layer.mergeAll(
   OrchestrationEventStore.layer,
   ProjectStore.layer,
   EventSink.layer.pipe(Layer.provideMerge(Layer.merge(EventStore.layer, ProjectionStore.layer))),
-).pipe(Layer.provideMerge(Sqlite.layerMemory));
+).pipe(Layer.provideMerge(Layer.merge(Sqlite.layerMemory, NodeCrypto.layer)));
 
 /**
  * The orchestrator reads the seam reaches through ThreadManagementService, over the real stores, as
@@ -146,10 +147,7 @@ export const realWatch = Effect.fn("test.realWatch")(function* (
   const checked = yield* Queue.unbounded<Checked>();
   const items = yield* Queue.unbounded<Watch.WatchItem>();
   const check = makeSettleCheck({ sql: yield* SqlClient.SqlClient, threads });
-  const observed = (
-    trigger: Watch.SettleTrigger,
-    answer: Watch.SettleAnswer,
-  ): Watch.SettleAnswer =>
+  const observed = (trigger: Watch.SettleTrigger, answer: Watch.SettleAnswer): Watch.SettleAnswer =>
     answer.kind === "follow_up"
       ? {
           kind: "follow_up",

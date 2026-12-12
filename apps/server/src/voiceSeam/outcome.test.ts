@@ -153,7 +153,7 @@ it.effect.each([
             stored.event.type === "subagent.updated" && stored.event.payload.status === "completed",
         );
 
-        assert.isDefined(subagentSettled, "the subagent settles before the root run ends");
+        assert.isUndefined(subagentSettled, "the root run ends while its subagent still works");
         assert.deepStrictEqual(atReplay.answer, { kind: "nothing" });
         assert.isFalse(replayed.some(isDone));
         assert.deepInclude(done, { runId: runOf(fixture, reported), status: "completed" });

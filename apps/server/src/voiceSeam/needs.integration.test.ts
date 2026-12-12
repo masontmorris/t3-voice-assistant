@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -214,5 +215,5 @@ it.effect.each([
     assert.deepStrictEqual(distillAll(recorded), distillAll(FIXTURES[name]));
     assert.deepStrictEqual(needLandings(recorded), needLandings(FIXTURES[name]));
     assert.strictEqual(promptOrder(recorded), promptOrder(FIXTURES[name]));
-  }),
+  }).pipe(Effect.provide(NodeCrypto.layerSecureRandom)),
 );

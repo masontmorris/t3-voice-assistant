@@ -28,7 +28,6 @@ import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Project from "../project/ProjectService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
-import { DEV_REPLAY_INSTANCE_ID } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -36,6 +35,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import type { VoiceSeamConfig } from "./ceiling.ts";
 import * as Launch from "./launch.ts";
+import { DEV_REPLAY_INSTANCE_ID } from "./testFixtures.ts";
 
 // A voice launch must start as t3_thread_launch would for an MCP client whose access is the
 // voice ceiling. Both run over the same project, settings and providers, and each hands its
@@ -169,12 +169,12 @@ const dependencies = (input: ParityCase, launched: Array<ThreadLaunch.ThreadLaun
       issuedAt: 0,
       capabilities: new Set(["orchestration" as const]),
     }),
-    Layer.mock(ThreadManagement.ThreadManagementService)({
+    Layer.succeed(ThreadManagement.ThreadManagementService, {
       getThreadShell: () => Effect.succeed(null),
-    }),
-    Layer.mock(ThreadLaunch.ThreadLaunchService)({
+    } as unknown as ThreadManagement.ThreadManagementService["Service"]),
+    Layer.succeed(ThreadLaunch.ThreadLaunchService, {
       checkWorktreeBase: () => Effect.void,
-      launch: (launch) => {
+      launch: (launch: ThreadLaunch.ThreadLaunchInput) => {
         launched.push(launch);
         return Effect.succeed({
           threadId: launch.threadId,
@@ -192,9 +192,9 @@ const dependencies = (input: ParityCase, launched: Array<ThreadLaunch.ThreadLaun
           sequence: 1,
         } as unknown as ThreadLaunch.ThreadLaunchResult);
       },
-    }),
-    Layer.mock(Project.ProjectService)({
-      getById: (id) =>
+    } as unknown as ThreadLaunch.ThreadLaunchService["Service"]),
+    Layer.succeed(Project.ProjectService, {
+      getById: (id: ProjectId) =>
         Effect.succeed(
           id === PROJECT
             ? Option.some({
@@ -204,12 +204,12 @@ const dependencies = (input: ParityCase, launched: Array<ThreadLaunch.ThreadLaun
               } as unknown as ProjectRecord)
             : Option.none(),
         ),
-    }),
-    Layer.mock(PeerForwarding.PeerForwarding)({}),
-    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+    } as unknown as Project.ProjectService["Service"]),
+    Layer.succeed(PeerForwarding.PeerForwarding, {} as PeerForwarding.PeerForwarding["Service"]),
+    Layer.succeed(ManagedProjectFolders.ManagedProjectFolders, {
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
-    }),
+    } as unknown as ManagedProjectFolders.ManagedProjectFolders["Service"]),
     DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
   ).pipe(
     Layer.provideMerge(GitVcsDriver.layer),
